@@ -4,7 +4,7 @@ import { estimate } from "./_lib/estimate.js";
 export default async function handler(req, res) {
   const id = String(req.query?.id || "").slice(0, 40);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  if (!/^[A-Z]_\d+_\d+$/i.test(id) && !/^[\w-]+$/.test(id)) return res.status(400).json({ error: "bad id" });
+  if (!/^[\w-]+$/.test(id)) return res.status(400).json({ error: "bad id" });
   try {
     const a = await byId(id);
     if (!a) return res.status(404).json({ error: "We could not find that parcel in the state's records." });

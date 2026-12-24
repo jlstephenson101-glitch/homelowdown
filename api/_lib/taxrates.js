@@ -365,6 +365,10 @@ for (const line of T.split("\n")) {
 }
 // a few names the assessor files spell differently from the DLS list
 const ALIAS = { MANCHESTER: "MANCHESTERBYTHESEA", NORTHATTLEBORO: "NORTHATTLEBOROUGH", FOXBORO: "FOXBOROUGH", TYNGSBORO: "TYNGSBOROUGH", BOXBORO: "BOXBOROUGH", MARLBORO: "MARLBOROUGH", NORTHBORO: "NORTHBOROUGH", SOUTHBORO: "SOUTHBOROUGH", WESTBORO: "WESTBOROUGH", MIDDLEBORO: "MIDDLEBOROUGH", ATTLEBORO: "ATTLEBORO" };
+// MassGIS TOWN_ID is the state's municipal code: the towns in alphabetical order, except Aquinnah, which kept Gay Head's code.
+const ORDER = TOWNS.filter(t => t !== "AQUINNAH"); ORDER.splice(ORDER.indexOf("GARDNER") + 1, 0, "AQUINNAH");
+export const TOWN_ID = {}; ORDER.forEach((t, i) => TOWN_ID[norm(t)] = i + 1);
+export function townId(city) { const k = norm(city); return TOWN_ID[k] ?? TOWN_ID[ALIAS[k]] ?? null; }
 export function taxRate(city) {
   const k = norm(city);
   return TAX_RATES[k] ?? TAX_RATES[ALIAS[k]] ?? null;

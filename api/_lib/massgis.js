@@ -1,22 +1,31 @@
 // MassGIS Standardized Assessors' Parcels: a free, keyless, statewide feature layer hosted at ArcGIS Online.
 // https://www.mass.gov/info-details/massgis-data-property-tax-parcels (feature layer URL current as of 4/2/2026)
-import { isTown, townName, TOWNS } from "./taxrates.js";
+import { isTown, townName, townId, TOWNS } from "./taxrates.js";
 
 const LAYER = "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0/query";
 const FIELDS = "LOC_ID,PROP_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,TOTAL_VAL,BLDG_VAL,LAND_VAL,FY,LOT_SIZE,LOT_UNITS,LS_DATE,LS_PRICE,USE_CODE,USE_DESC,YEAR_BUILT,BLD_AREA,RES_AREA,UNITS,STYLE,STORIES,NUM_ROOMS,ZONING";
 
 const q = s => "'" + String(s).replace(/'/g, "''") + "'";
 
-async function query(where, { n = 8, orderBy = "CITY,ADDR_NUM" } = {}) {
-  const p = new URLSearchParams({ where, outFields: FIELDS, returnGeometry: "false", resultRecordCount: String(n), orderByFields: orderBy, f: "json" });
-  const r = await fetch(`${LAYER}?${p}`, { headers: { accept: "application/json" } });
-  if (!r.ok) throw new Error(`MassGIS ${r.status}`);
-  const j = await r.json();
-  if (j.error) throw new Error(`MassGIS: ${j.error.message || "query error"}`);
-  return (j.features || []).map(f => f.attributes);
+// a fetch that gives up, so a slow answer from the state never hangs the app
+async function query(where, { n = 2000, fields = FIELDS, ms = 9000 } = {}) {
+  const p = new URLSearchParams({ where, outFields: fields, returnGeometry: "false", resultRecordCount: String(n), f: "json" });
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(`${LAYER}?${p}`, { headers: { accept: "application/json" }, signal: ctl.signal });
+    if (!r.ok) throw new Error(`MassGIS ${r.status}`);
+    const j = await r.json();
+    if (j.error) throw new Error(`MassGIS: ${j.error.message || "query error"}`);
+    return (j.features || []).map(f => f.attributes);
+  } finally { clearTimeout(t); }
 }
-
-const byIdRef = { fn: async id => (await query(`LOC_ID=${q(id)}`, { n: 1 }))[0] || null };
+// ids handed to the app carry the town code, so the record can be fetched again by the fast path: "176-F_765823_2985631"
+export const makeId = a => `${a.TOWN_ID}-${a.LOC_ID}`;
+const byIdRef = { fn: async id => {
+  const m = String(id).match(/^(\d{1,3})-(.+)$/);
+  const where = m ? `TOWN_ID=${+m[1]} AND LOC_ID=${q(m[2])}` : `LOC_ID=${q(id)}`;
+  const rows = await query(where, { n: 1 });
+  return rows[0] || null; } };
 export const byId = id => byIdRef.fn(id);
 
 // the words people type for a street suffix, and how the assessor files spell them
@@ -44,7 +53,7 @@ export function parse(input) {
 }
 
 const pretty = s => String(s || "").toLowerCase().replace(/\b([a-z])/g, m => m.toUpperCase()).replace(/\b(St|Rd|Ave|Dr|Ln|Ct|Pl|Ter|Cir|Blvd|Hwy|Pkwy|Sq|Tpke|Trl|Pt|Ext)\b/g, m => m);
-export const prettyAddr = a => `${pretty(a.SITE_ADDR)}`;
+export const prettyAddr = a => pretty(String(a.SITE_ADDR || "").replace(/\s+/g, " "));
 export const prettyCity = a => pretty(a.CITY);
 
 // addresses that match what was typed: residential parcels only, a few at a time
@@ -52,34 +61,40 @@ const suggestRef = { fn: suggestLive };
 export const suggest = input => suggestRef.fn(input);
 async function suggestLive(input) {
   const { num, street, city } = parse(input);
-  if (!street || street.length < 2) return [];
-  const first = street.split(" ")[0];
-  if (first.length < 2) return [];
-  const w = [`USE_CODE LIKE '1%'`, `FULL_STR LIKE ${q(street + "%")}`];
-  if (num) w.push(`(ADDR_NUM=${q(num)} OR ADDR_NUM LIKE ${q(num + "-%")} OR ADDR_NUM LIKE ${q(num + " %")})`);
-  if (city) w.push(`CITY=${q(city)}`);
-  let rows = await query(w.join(" AND "), { n: num ? 8 : 6 });
-  // nothing with the whole street name: try the first word alone ("Fulton" for "Fulton Street")
-  if (!rows.length && street.includes(" ")) {
-    w[1] = `FULL_STR LIKE ${q(first + "%")}`;
-    rows = await query(w.join(" AND "), { n: num ? 8 : 6 });
+  if (!num && !street) return [];
+  const tid = city ? townId(city) : null;
+  const numW = num ? `(ADDR_NUM=${q(num)} OR ADDR_NUM LIKE ${q(num + "-%")} OR ADDR_NUM LIKE ${q(num + " %")})` : null;
+  const w = [];
+  if (tid) w.push(`TOWN_ID=${tid}`);
+  if (numW) w.push(numW);
+  if (!w.length) return [];
+  // without a town the state has to scan every parcel with that number: allowed, but it gets less time
+  const rows = await query(w.join(" AND "), { fields: "LOC_ID,TOWN_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,USE_CODE,USE_DESC,UNITS", ms: tid ? 9000 : 7000 });
+  const sq = s => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
+  const st = sq(street), first = st.split(" ")[0];
+  let hits = rows.filter(a => /^1/.test(String(a.USE_CODE || "")) || /^0?1/.test(String(a.USE_CODE || "")) );
+  if (st) {
+    let m = hits.filter(a => sq(a.FULL_STR).startsWith(st));
+    if (!m.length && first.length >= 2) m = hits.filter(a => sq(a.FULL_STR).startsWith(first));
+    if (!m.length && first.length >= 3) m = hits.filter(a => sq(a.FULL_STR).includes(first));
+    hits = m;
   }
-  // one row per parcel id
+  hits.sort((x, y) => sq(x.CITY).localeCompare(sq(y.CITY)) || sq(x.FULL_STR).localeCompare(sq(y.FULL_STR)) || sq(x.ADDR_NUM).localeCompare(sq(y.ADDR_NUM), undefined, { numeric: true }));
   const seen = new Set();
-  return rows.filter(a => a.LOC_ID && !seen.has(a.LOC_ID) && seen.add(a.LOC_ID)).map(a => ({
-    id: a.LOC_ID, addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP || "", use: a.USE_DESC || "", units: a.UNITS || 0
+  return hits.filter(a => a.LOC_ID && !seen.has(a.LOC_ID) && seen.add(a.LOC_ID)).slice(0, 8).map(a => ({
+    id: makeId(a), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP || "", use: a.USE_DESC || "", units: a.UNITS || 0
   }));
 }
 
 export { TOWNS };
 
 // ---- local testing only: canned records when HL_MOCK is set ----
-const MOCK=[{LOC_ID:"M_1",PROP_ID:"1",SITE_ADDR:"77 DEXTER ST",ADDR_NUM:"77",FULL_STR:"DEXTER ST",CITY:"MEDFORD",ZIP:"02155",TOTAL_VAL:862000,BLDG_VAL:400000,LAND_VAL:462000,FY:2026,LOT_SIZE:0.14,LOT_UNITS:"A",LS_DATE:"20190614",LS_PRICE:640000,USE_CODE:"101",USE_DESC:"SINGLE FAM MDL-01",YEAR_BUILT:1948,BLD_AREA:1900,RES_AREA:1700,UNITS:1,STYLE:"CAPE",STORIES:"1.5",NUM_ROOMS:7,ZONING:"GR"},
-{LOC_ID:"M_2",PROP_ID:"2",SITE_ADDR:"180 FRANKLIN ST",ADDR_NUM:"180",FULL_STR:"FRANKLIN ST",CITY:"WHITMAN",ZIP:"02382",TOTAL_VAL:650000,FY:2026,LOT_SIZE:0.2,LS_DATE:"20240711",LS_PRICE:650000,USE_CODE:"105",USE_DESC:"THREE FAM",YEAR_BUILT:1900,BLD_AREA:3200,UNITS:2,STYLE:"MULTI-GRDN",STORIES:"3",NUM_ROOMS:12},
-{LOC_ID:"M_3",PROP_ID:"3",SITE_ADDR:"12 HIGH ROCK RD",ADDR_NUM:"12",FULL_STR:"HIGH ROCK RD",CITY:"NORTH ANDOVER",ZIP:"01845",TOTAL_VAL:1120000,FY:2025,LOT_SIZE:1.1,LS_DATE:"20090301",LS_PRICE:560000,USE_CODE:"101",USE_DESC:"SINGLE FAMILY",YEAR_BUILT:1998,BLD_AREA:3400,UNITS:1,STYLE:"COLONIAL",STORIES:"2",NUM_ROOMS:9},
-{LOC_ID:"M_4",PROP_ID:"4",SITE_ADDR:"5 MAIN ST",ADDR_NUM:"5",FULL_STR:"MAIN ST",CITY:"SOMERVILLE",ZIP:"02145",TOTAL_VAL:980000,FY:2026,LOT_SIZE:3000,LOT_UNITS:"SF",LS_DATE:"",LS_PRICE:0,USE_CODE:"104",USE_DESC:"TWO FAMILY",YEAR_BUILT:1890,BLD_AREA:2600,UNITS:2,STYLE:"VICTORIAN",STORIES:"2.5",NUM_ROOMS:11}];
+const MOCK=[{LOC_ID:"M_1",TOWN_ID:176,PROP_ID:"1",SITE_ADDR:"77 DEXTER ST",ADDR_NUM:"77",FULL_STR:"DEXTER ST",CITY:"MEDFORD",ZIP:"02155",TOTAL_VAL:862000,BLDG_VAL:400000,LAND_VAL:462000,FY:2026,LOT_SIZE:0.14,LOT_UNITS:"A",LS_DATE:"20190614",LS_PRICE:640000,USE_CODE:"101",USE_DESC:"SINGLE FAM MDL-01",YEAR_BUILT:1948,BLD_AREA:1900,RES_AREA:1700,UNITS:1,STYLE:"CAPE",STORIES:"1.5",NUM_ROOMS:7,ZONING:"GR"},
+{LOC_ID:"M_2",TOWN_ID:338,PROP_ID:"2",SITE_ADDR:"180 FRANKLIN ST",ADDR_NUM:"180",FULL_STR:"FRANKLIN ST",CITY:"WHITMAN",ZIP:"02382",TOTAL_VAL:650000,FY:2026,LOT_SIZE:0.2,LS_DATE:"20240711",LS_PRICE:650000,USE_CODE:"105",USE_DESC:"THREE FAM",YEAR_BUILT:1900,BLD_AREA:3200,UNITS:2,STYLE:"MULTI-GRDN",STORIES:"3",NUM_ROOMS:12},
+{LOC_ID:"M_3",TOWN_ID:208,PROP_ID:"3",SITE_ADDR:"12 HIGH ROCK RD",ADDR_NUM:"12",FULL_STR:"HIGH ROCK RD",CITY:"NORTH ANDOVER",ZIP:"01845",TOTAL_VAL:1120000,FY:2025,LOT_SIZE:1.1,LS_DATE:"20090301",LS_PRICE:560000,USE_CODE:"101",USE_DESC:"SINGLE FAMILY",YEAR_BUILT:1998,BLD_AREA:3400,UNITS:1,STYLE:"COLONIAL",STORIES:"2",NUM_ROOMS:9},
+{LOC_ID:"M_4",TOWN_ID:274,PROP_ID:"4",SITE_ADDR:"5 MAIN ST",ADDR_NUM:"5",FULL_STR:"MAIN ST",CITY:"SOMERVILLE",ZIP:"02145",TOTAL_VAL:980000,FY:2026,LOT_SIZE:3000,LOT_UNITS:"SF",LS_DATE:"",LS_PRICE:0,USE_CODE:"104",USE_DESC:"TWO FAMILY",YEAR_BUILT:1890,BLD_AREA:2600,UNITS:2,STYLE:"VICTORIAN",STORIES:"2.5",NUM_ROOMS:11}];
 if (process.env.HL_MOCK) {
-  const mb = async id => MOCK.find(a => a.LOC_ID === id) || null;
-  const ms = async input => { const { num, street, city } = parse(input); return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: a.LOC_ID, addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
+  const mb = async id => MOCK.find(a => makeId(a) === id || a.LOC_ID === id) || null;
+  const ms = async input => { const { num, street, city } = parse(input); return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: makeId(a), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
   byIdRef.fn = mb; suggestRef.fn = ms;
 }
