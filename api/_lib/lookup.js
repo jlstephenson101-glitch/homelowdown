@@ -29,7 +29,7 @@ export async function suggest(input) {
   for (const pt of pts) {
     const a = splitMatched(pt);
     // the Census file sometimes drops the suffix ("GRAND LAKE" for Grand Lake Dr): keep the one that was typed
-    const typed = `${ma.num} ${ma.street}`.toUpperCase(), got = `${pt.num} ${pt.street}`.toUpperCase().replace(/\s+/g, " ").trim();
+    const typed = typedLine1(ma, a), got = `${pt.num} ${pt.street}`.toUpperCase().replace(/\s+/g, " ").trim();
     if (got && typed.startsWith(got) && typed.length > got.length) a.line1 = pretty(typed);
     if (FREE_STATES.has(a.state)) {
       for (const h of await maHitsAt(pt, ma.num, ma.street)) { const k = h.id.split("~")[0] + "|" + h.addr; if (!seen.has(k)) { seen.add(k); out.push(h); } }
@@ -65,5 +65,15 @@ export async function home(id, budget) {
   return { error: "We could not place that address yet. Check the street number and town and try again.", status: 404, detail: notes.join("; ") };
 }
 
+// the typed "number + street", minus the state, ZIP and city that followed it
+function typedLine1(ma, a) {
+  let w = ma.street.toUpperCase().split(" ").filter(x => !/^\d{5}(-\d{4})?$/.test(x));
+  const st = a.state, name = (STATES[st] || "").toUpperCase().split(" ");
+  if (w.length && w[w.length - 1] === st) w.pop();
+  else if (name.length && w.slice(-name.length).join(" ") === name.join(" ")) w = w.slice(0, -name.length);
+  const city = a.city.toUpperCase().split(" ");
+  if (city.length && w.length > city.length && w.slice(-city.length).join(" ") === city.join(" ")) w = w.slice(0, -city.length);
+  return `${ma.num} ${w.join(" ")}`.trim();
+}
 const FIPS = { AL:"01",AK:"02",AZ:"04",AR:"05",CA:"06",CO:"08",CT:"09",DE:"10",DC:"11",FL:"12",GA:"13",HI:"15",ID:"16",IL:"17",IN:"18",IA:"19",KS:"20",KY:"21",LA:"22",ME:"23",MD:"24",MA:"25",MI:"26",MN:"27",MS:"28",MO:"29",MT:"30",NE:"31",NV:"32",NH:"33",NJ:"34",NM:"35",NY:"36",NC:"37",ND:"38",OH:"39",OK:"40",OR:"41",PA:"42",RI:"44",SC:"45",SD:"46",TN:"47",TX:"48",UT:"49",VT:"50",VA:"51",WA:"53",WV:"54",WI:"55",WY:"56" };
 export { STATES, pretty };
