@@ -63,7 +63,8 @@ async function suggestLive(input) {
   const { num, street, city } = parse(input);
   if (!num && !street) return [];
   const tid = city ? townId(city) : null;
-  const numW = num ? `(ADDR_NUM=${q(num)} OR ADDR_NUM LIKE ${q(num + "-%")} OR ADDR_NUM LIKE ${q(num + " %")})` : null;
+  // plain equality only: LIKE on this layer is slow enough to time out
+  const numW = num ? `ADDR_NUM=${q(num)}` : null;
   const w = [];
   if (tid) w.push(`TOWN_ID=${tid}`);
   if (numW) w.push(numW);
