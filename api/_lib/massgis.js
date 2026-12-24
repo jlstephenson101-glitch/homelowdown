@@ -69,26 +69,25 @@ export const prettyCity = a => pretty(a.CITY);
 // addresses that match what was typed: residential parcels only, a few at a time
 const suggestRef = { fn: suggestLive };
 export const suggest = input => suggestRef.fn(input);
-// The layer's only useful index is TOWNID_UC (town code + use code), so every lookup goes through it.
 const sq = s => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
+// the parcels at one geocoded point that fit the typed number and street
+export async function hitsAt(pt, num, street) {
+  let rows;
+  try { rows = await parcelsAt(pt.lon, pt.lat, 25, "LOC_ID,TOWN_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,USE_CODE,USE_DESC,UNITS"); } catch (e) { return []; }
+  const first = sq(street).split(" ")[0];
+  const score = a => (sq(a.ADDR_NUM) === sq(num) ? 4 : 0) + (sq(a.FULL_STR).startsWith(first) ? 2 : 0) + (/^0?1/.test(String(a.USE_CODE || "")) ? 1 : 0);
+  rows.sort((x, y) => score(y) - score(x));
+  const best = rows[0]; if (!best || score(best) < 3) return [];
+  // the parcel the address sits on, then its neighbours only if they share the number (condo units, a lot split in two)
+  return rows.filter(a => score(a) >= Math.max(3, score(best) - 1)).map(a => ({ id: makeId(a, pt), addr: prettyAddr(a), city: prettyCity(a), state: "MA", zip: a.ZIP || "", use: a.USE_DESC || "", units: a.UNITS || 0, score: score(a) }));
+}
 async function suggestLive(input) {
   const { num, street, city } = parse(input);
   if (!num || !street || street.length < 3) return [];
-  const line = `${num} ${street}, ${city || ""} MA`;
-  const pts = await geocode(line);
-  if (!pts.length) return [];
+  const pts = await geocode(`${num} ${street}, ${city || ""} MA`);
   const out = [], seen = new Set();
   for (const pt of pts) {
-    let rows;
-    try { rows = await parcelsAt(pt.lon, pt.lat, 25, "LOC_ID,TOWN_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,USE_CODE,USE_DESC,UNITS"); } catch (e) { continue; }
-    const first = sq(street).split(" ")[0];
-    const score = a => (sq(a.ADDR_NUM) === sq(num) ? 4 : 0) + (sq(a.FULL_STR).startsWith(first) ? 2 : 0) + (/^0?1/.test(String(a.USE_CODE || "")) ? 1 : 0);
-    rows.sort((x, y) => score(y) - score(x));
-    // the parcel the address sits on, then its neighbours only if they share the number (condo units, a lot split in two)
-    const best = rows[0]; if (!best) continue;
-    const keep = rows.filter(a => score(a) >= Math.max(3, score(best) - 1));
-    for (const a of keep) { const k = a.LOC_ID + "|" + a.SITE_ADDR; if (seen.has(k)) continue; seen.add(k);
-      out.push({ id: makeId(a, pt), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP || "", use: a.USE_DESC || "", units: a.UNITS || 0, score: score(a) }); }
+    for (const h of await hitsAt(pt, num, street)) { const k = h.id.split("~")[0] + "|" + h.addr; if (seen.has(k)) continue; seen.add(k); out.push(h); }
     if (out.length >= 6) break;
   }
   return out.sort((x, y) => y.score - x.score).slice(0, 6).map(({ score, ...h }) => h);
@@ -103,6 +102,6 @@ const MOCK=[{LOC_ID:"M_1",TOWN_ID:176,PROP_ID:"1",SITE_ADDR:"77 DEXTER ST",ADDR_
 {LOC_ID:"M_4",TOWN_ID:274,PROP_ID:"4",SITE_ADDR:"5 MAIN ST",ADDR_NUM:"5",FULL_STR:"MAIN ST",CITY:"SOMERVILLE",ZIP:"02145",TOTAL_VAL:980000,FY:2026,LOT_SIZE:3000,LOT_UNITS:"SF",LS_DATE:"",LS_PRICE:0,USE_CODE:"104",USE_DESC:"TWO FAMILY",YEAR_BUILT:1890,BLD_AREA:2600,UNITS:2,STYLE:"VICTORIAN",STORIES:"2.5",NUM_ROOMS:11}];
 if (process.env.HL_MOCK) {
   const mb = async id => MOCK.find(a => String(id).startsWith(a.LOC_ID + "~") || a.LOC_ID === id) || null;
-  const ms = async input => { const { num, street, city } = parse(input); return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: makeId(a,{lon:-71.1,lat:42.4}), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
+  const ms = async input => { const { num, street, city } = parse(input); return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: makeId(a,{lon:-71.1,lat:42.4}), addr: prettyAddr(a), city: prettyCity(a), state: "MA", zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
   byIdRef.fn = mb; suggestRef.fn = ms;
 }

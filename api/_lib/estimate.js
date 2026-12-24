@@ -74,8 +74,8 @@ export function estimate(a) {
     loan = { bal: r100(balanceAfter(orig, rate, 30, months)), rate, yrs: +((360 - months) / 12).toFixed(1), guess: true, known: true, origYear: saleDate.getFullYear() };
   }
 
-  // 3. selling: typical Massachusetts costs
-  const sell = { price: null, pct: 5, legal: 3500 };
+  // 3. selling: typical Massachusetts costs (deed stamps 0.456%)
+  const sell = { price: null, pct: 5, taxPct: 0.456, legal: 3500 };
 
   // 4. renting: a rent-to-value ratio typical of eastern Massachusetts, then the usual monthly costs
   const yieldMo = condo ? 0.0042 : units >= 3 ? 0.0065 : units === 2 ? 0.0062 : 0.0036;
@@ -90,10 +90,86 @@ export function estimate(a) {
 
   return {
     id: a.__id || a.LOC_ID, addr: pretty(String(a.SITE_ADDR||"").replace(/\s+/g," ")), full: `${pretty(String(a.SITE_ADDR||"").replace(/\s+/g," "))}, ${city}, MA${zip ? " " + zip : ""}`, city, zip,
-    base, range, since, basis, multi, condo,
+    state: "MA", stateName: "Massachusetts", base, range, since, basis, multi, condo, grade: "record",
     rec: { style: a.STYLE || "", type: useDesc, year: +a.YEAR_BUILT || 0, units },
     facts: { assessed, fy, sqft: +a.BLD_AREA || +a.RES_AREA || 0, lot: +a.LOT_SIZE || 0, lotUnits: a.LOT_UNITS || "", rooms: +a.NUM_ROOMS || 0, stories: a.STORIES || "", zoning: a.ZONING || "", taxRate: rate, taxYear: Math.round(assessed * (rate ?? STATE_AVG_RATE) / 1000), lastSale: armsLength ? { price: salePrice, date: saleDate.toISOString().slice(0, 10) } : null },
     loan, sell, rent: rentObj, today: TODAY,
     source: "MassGIS Standardized Assessors' Parcels (public record)"
   };
+}
+
+// ---------- every other state ----------
+import { STATES } from "./geo.js";
+// what the seller typically pays in state/county transfer tax, percent of price (rounded, the common case)
+const XFER = { MA: 0.456, NH: 0.75, CT: 1.0, RI: 0.46, ME: 0.22, VT: 0, NY: 0.4, NJ: 1.0, PA: 1.0, DE: 1.5, MD: 1.0, DC: 1.45, VA: 0.1, NC: 0.2, SC: 0.37, GA: 0.1, FL: 0.7, TN: 0, AL: 0.1, KY: 0.1, OH: 0.4, MI: 0.86, IL: 0.15, WI: 0.3, MN: 0.33, IA: 0.16, NE: 0.225, AR: 0.33, OK: 0.15, WA: 1.28, OR: 0, CA: 0.11, NV: 0.51, HI: 0.15, CO: 0.01, AZ: 0, TX: 0, UT: 0, ID: 0, MT: 0, WY: 0, NM: 0, KS: 0, MO: 0, IN: 0, MS: 0, LA: 0, WV: 0.22, ND: 0, SD: 0.1, AK: 0 };
+const US_HPI = { 2015: 5.5, 2016: 5.8, 2017: 6.3, 2018: 5.7, 2019: 4.3, 2020: 10.8, 2021: 17.5, 2022: 7.0, 2023: 5.8, 2024: 4.5, 2025: 3.0, 2026: 2.5 };
+function growUS(from, to = new Date()) { let f = 1, d = new Date(from.getFullYear(), from.getMonth(), 1); while (d < to) { f *= Math.pow(1 + (US_HPI[d.getFullYear()] ?? 3) / 100, 1 / 12); d.setMonth(d.getMonth() + 1); } return f; }
+const typeWord = t => ({ "Single Family": "Single family", Condo: "Condo", Townhouse: "Townhouse", "Multi-Family": "Multi-family", Apartment: "Apartment building", Manufactured: "Manufactured home", Land: "Land" }[t] || t || "");
+
+// the common tail: loan guess, selling and renting figures from a value, a sale and a tax bill
+function finish(c) {
+  const now = new Date();
+  const { state, units, condo, multi, base, salePrice, saleDate, taxYear } = c;
+  const yearsSinceSale = saleDate ? (now - saleDate) / 3.15576e10 : 99;
+  const armsLength = salePrice > 0 && salePrice > base * 0.3 && salePrice < base * 3;
+  let loan = { bal: 0, rate: 0, yrs: 0, guess: false, known: false };
+  if (armsLength && yearsSinceSale < 30 && salePrice >= 50000) {
+    const rate = YEAR_RATE[saleDate.getFullYear()] ?? 6.5, months = Math.floor(yearsSinceSale * 12), orig = salePrice * 0.8;
+    loan = { bal: r100(balanceAfter(orig, rate, 30, months)), rate, yrs: +((360 - months) / 12).toFixed(1), guess: true, known: true, origYear: saleDate.getFullYear() };
+  }
+  // cheaper homes rent at a higher share of their value; the curve is anchored at a $600k single-family
+  const yieldMo = clamp((condo ? 0.0045 : units >= 3 ? 0.0068 : units === 2 ? 0.0064 : 0.0042) * Math.pow(600000 / Math.max(base, 50000), 0.35), 0.003, 0.0095);
+  const rent = c.rentHint ? r100(c.rentHint) : r100(clamp(base * yieldMo, 700 * units, 9000 * units));
+  const taxMo = Math.round((taxYear || base * 0.011) / 12);
+  return {
+    id: c.id, addr: c.line1, full: `${c.line1}, ${c.city}, ${state}${c.zip ? " " + c.zip : ""}`, city: c.city, zip: c.zip, state, stateName: STATES[state] || state,
+    base, range: c.range, since: armsLength && saleDate ? `${base - salePrice >= 0 ? "+" : "−"}$${Math.abs(base - salePrice).toLocaleString()} since ${saleDate.getFullYear()}` : c.since || "Estimate from public records",
+    basis: c.basis, multi, condo, grade: c.grade,
+    rec: c.rec, facts: { ...c.facts, taxYear: Math.round(taxYear || base * 0.011), lastSale: armsLength ? { price: salePrice, date: saleDate.toISOString().slice(0, 10) } : null },
+    loan, sell: { price: null, pct: 5, taxPct: XFER[state] ?? 0.3, legal: 2500 },
+    rent: { label: units > 1 ? `Rent · ${units} apartments` : "Rent", rent, empty: Math.round(rent * 0.06), tax: taxMo, ins: Math.round(base * (multi ? 0.0028 : 0.002) / 12), up: Math.round(base * 0.0035 / 12), res: 150 * units, pay: null,
+      fine: c.rentHint ? `Rent is the typical rent for ${c.rentHintFrom}, not a listing. Property tax is ${taxYear ? "the latest bill on record" : "a typical rate"}.` : `Rent is a typical rent-to-value ratio for a home like this, not a listing. Property tax is ${taxYear ? "the latest bill on record" : "a typical rate"}.` },
+    today: TODAY, source: c.source
+  };
+}
+
+// a RentCast property record and value estimate → the same shape the app already shows
+export function estimateRentcast({ rec, avm }, meta) {
+  const now = new Date();
+  const units = Math.max(1, +rec.unitCount || (rec.propertyType === "Multi-Family" ? 2 : 1));
+  const condo = /condo/i.test(rec.propertyType || ""), multi = units > 1 || /multi|apartment/i.test(rec.propertyType || "");
+  const salePrice = +rec.lastSalePrice || 0, saleDate = parseDate(rec.lastSaleDate);
+  const years = Object.keys(rec.taxAssessments || {}).map(Number).sort((a, b) => b - a);
+  const fy = years[0] || now.getFullYear(), assessed = +(rec.taxAssessments?.[fy]?.value) || 0;
+  const taxYears = Object.keys(rec.propertyTaxes || {}).map(Number).sort((a, b) => b - a);
+  const taxYear = +(rec.propertyTaxes?.[taxYears[0]]?.total) || 0;
+  let base, range, basis, grade = "record";
+  if (avm && avm.price > 0) {
+    base = r1000(avm.price); range = [r1000(avm.priceRangeLow || avm.price * 0.92), r1000(avm.priceRangeHigh || avm.price * 1.08)];
+    basis = `recent sales of similar homes nearby${assessed ? ` and the ${fy} assessment` : ""}`;
+  } else if (salePrice > 0 && saleDate && (now - saleDate) / 3.15576e10 < 8) {
+    base = r1000(salePrice * growUS(saleDate, now)); range = [r1000(base * 0.9), r1000(base * 1.1)]; basis = `the ${saleDate.getFullYear()} sale, carried forward to today`;
+  } else if (assessed) {
+    base = r1000(assessed * growUS(new Date(fy - 1, 0, 1), now) * 1.05); range = [r1000(base * 0.88), r1000(base * 1.12)]; basis = `the ${fy} assessment, carried forward to today`; grade = "assessment";
+  } else { return null; }
+  return finish({
+    id: meta.id, line1: rec.addressLine1 || meta.line1, city: rec.city || meta.city, state: rec.state || meta.state, zip: rec.zipCode || meta.zip,
+    units, condo, multi, base, range, basis, grade, salePrice, saleDate, taxYear,
+    rec: { style: rec.features?.architectureType || "", type: typeWord(rec.propertyType), year: +rec.yearBuilt || 0, units, beds: +rec.bedrooms || 0, baths: +rec.bathrooms || 0 },
+    facts: { assessed, fy, sqft: +rec.squareFootage || 0, lot: +rec.lotSize || 0, lotUnits: "SF", rooms: 0, stories: rec.features?.floorCount || "", zoning: rec.zoning || "", taxRate: null },
+    source: "county property records and a nationwide valuation model (RentCast)"
+  });
+}
+
+// no record at all: the neighbourhood's medians from the Census, scaled to today → a first estimate, clearly labelled
+export function estimateArea(st, meta, carry) {
+  const base = r1000(st.value * carry), range = [r1000(base * 0.8), r1000(base * 1.2)];
+  return finish({
+    id: meta.id, line1: meta.line1, city: meta.city, state: meta.state, zip: meta.zip, units: 1, condo: false, multi: false,
+    base, range, basis: `typical home values in ${st.label} (US Census), scaled to today — we have no record for this exact home yet`, grade: "area",
+    since: `Typical for ${st.label}`, salePrice: 0, saleDate: null, taxYear: 0, rentHint: st.rent ? st.rent * 1.25 : 0, rentHintFrom: st.label,
+    rec: { style: "", type: "", year: st.built || 0, units: 1 },
+    facts: { assessed: 0, fy: 0, sqft: 0, lot: 0, lotUnits: "", rooms: 0, stories: "", zoning: "", taxRate: null },
+    source: "US Census American Community Survey (area medians)"
+  });
 }
