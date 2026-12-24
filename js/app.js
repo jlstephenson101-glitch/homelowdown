@@ -62,7 +62,7 @@ const artOut=h=>{const k=side;side="out";const a=art(h);side=k;return a};
 
 function view(){const n=picks.size,add=sum("a");
  if(page==="start")return `<div class="S"><div class="big an">${BIG}</div><form class="s-adr" autocomplete="off"><input id="adr" type="text" enterkeyhint="go" placeholder="Enter your address" aria-label="Enter your address" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"><button class="s-go" aria-label="Go">→</button><div class="s-sug" hidden></div></form><div class="s-low"><div class="s-opts mix">${DOES.map(([n],i)=>`<button class="s-o" data-act="opt" data-k="${i}"><b>${n}</b><span class="ex" aria-hidden="true"><span class="bar"></span><span class="t"></span><span class="rest"></span></span></button>`).join("")}</div></div><p class="vh" aria-live="polite"></p><p class="s-note">Free for any home in the US · estimates from public records, not an appraisal</p></div>`;
- if(page==="load")return `<div class="LD" data-act="${LOADING?"":"skip"}"><button class="bk" data-act="restart">‹ Back</button><div class="big">${BIG}</div><div class="bar${LOADING?" wait":""}"><i></i></div><div class="adr">${esc(LOADING||HM.addr)}</div>${LOADERR?`<div class="err">${esc(LOADERR)}</div>`:""}</div>`;
+ if(page==="load")return `<div class="LD" data-act="${LOADING?"":"skip"}"><button class="bk" data-act="restart">‹ Back</button><div class="big">${BIG}</div><div class="bar${LOADING?" wait":""}"><i></i></div><div class="adr">${esc(LOADING||HM.addr)}</div>${LOADERR?`<div class="err">${esc(LOADERR)}</div>`:""}${LOADWALL?`<div class="wall"><b>You've had your ${LOADWALL.free} free lowdowns on this device.</b><p>The full report unlocks every home for $4.99 — launching in the next few days. Your two homes stay free to reopen.</p><button class="btn" data-act="restart">Back to my homes</button></div>`:""}</div>`;
  if(page==="list")return `<div class="pg"><div class="pg-top"><span class="tb-l"><button class="bk" data-act="home">‹ Back</button><span class="tb-a">${esc(HM.addr)}</span></span>${LOGO}</div><div class="a-hv"><span>${worth()}</span><b>${money(BASE+add)}</b></div><h1><span>Increase Value with Improvements:</span></h1><p class="sub"><span>Tap any you'd do.</span></p><div class="a-house lk" data-fam="w" style="${INK}">${house()}${seg()}<div class="e-h pl-h"><span>Cost</span><span>Back<br>per $1</span><i></i></div><div class="st-lines st-list plist">${pageRows()}</div><button class="rmore" data-act="all">${more()}</button></div><div class="barx">${planBar()}</div></div>`;
  return `<div class="A"><div class="a-top"><span class="tb-l"><button class="bk" data-act="restart" aria-label="Back to the address page">‹ Back</button><span class="tb-a">${esc(HM.addr)}</span></span>${LOGO}</div>
  <div class="a-val"><span>${worth()}</span><b>${money(BASE+add)}</b><i>${n?`+${money(add)} from your ${n} project${pl(n)}`:esc(HM.since)}</i>${n?"":`<span class="rg">Likely between ${money(HM.range[0])} and ${money(HM.range[1])}</span>`}</div>
@@ -121,7 +121,7 @@ async function tell(quick){const me=++telling,ok=()=>me===telling&&page==="start
   for(;;){await w(2600);for(const r of R){cls([r],"up");await w(300);set(r,next(r));cls([r],"dn rst");box.offsetWidth;cls([r],"");await w(260)}say()}
  }catch(e){}}
 function arrive(){const k=dest;dest=null;if(k==="list")return go("list");go("home");if(k)setTimeout(()=>{if(page==="home"&&!cur)(k==="pros"?openPros():openGoal(k))},380)}
-let LOADING="",LOADERR="";
+let LOADING="",LOADERR="",LOADWALL=null;
 function go(p){clearTimeout(tmr);page=p;render(true);setTimeout(sweep,330);if(p==="load"&&!LOADING)tmr=setTimeout(()=>{if(page==="load")arrive()},1900);if(p==="start"){tell();history.replaceState(null,"",location.pathname)}}
 
 // ---------- the slips ----------
@@ -231,10 +231,11 @@ function setHome(d){HM=d;BASE=d.base;TODAY=d.today?.rate||TODAY;TODAY_AS=d.today
  HM.guess=!!d.loan.guess;HM.L={bal:d.loan.bal||0,rate:d.loan.rate||0,yrs:d.loan.yrs||0,nrate:TODAY,nterm:30,ed:false};
  hz=Math.max(0,H.findIndex(h=>h.num===guessStyle(HM.rec)));side="out";dot=-1;loadPlan();[...picks].forEach(j=>vis(P[j])||picks.delete(j))}
 async function openHome(id,label){const inp=$("#adr");if(inp){inp.value=label||inp.value;inp.blur()}showSug("");
- LOADING=label||"Looking up the record…";LOADERR="";go("load");
+ LOADING=label||"Looking up the record…";LOADERR="";LOADWALL=null;go("load");
  try{const r=await fetch(`/api/home?id=${encodeURIComponent(id)}`),j=await r.json();
+  if(j.paywall){if(page!=="load")return;LOADERR="";LOADWALL=j;render(true);return}
   if(!r.ok||j.error)throw new Error(j.error||"Something went wrong.");
-  if(page!=="load")return;setHome(j);LOADING="";history.replaceState(null,"",`?h=${encodeURIComponent(id)}`);render(true);tmr=setTimeout(()=>{if(page==="load")arrive()},1400)}
+  if(page!=="load")return;LOADWALL=null;setHome(j);LOADING="";history.replaceState(null,"",`?h=${encodeURIComponent(id)}`);render(true);tmr=setTimeout(()=>{if(page==="load")arrive()},1400)}
  catch(e){if(page!=="load")return;LOADERR=e.message||"Something went wrong.";render(true)}}
 document.addEventListener("input",e=>{if(e.target.id!=="adr")return;clearTimeout(sugTimer);sugTimer=setTimeout(()=>suggest(false),220)});
 document.addEventListener("submit",async e=>{e.preventDefault();const inp=$("#adr");if(!inp)return;

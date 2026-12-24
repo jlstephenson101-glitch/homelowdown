@@ -16,27 +16,34 @@ export async function spentThisMonth() { return (await store.get(monthKey())) ||
 async function call(path, params, budget) {
   const used = await spentThisMonth();
   if (used >= MONTHLY_CAP) { const e = new Error("monthly cap"); e.cap = true; throw e; }
-  if (budget && budget.left <= 0) { const e = new Error("device cap"); e.cap = true; throw e; }
   const j = await getJson(`https://api.rentcast.io/v1${path}?${new URLSearchParams(params)}`, 9000, { "X-Api-Key": KEY });
   await store.incr(monthKey(), 1);
-  if (budget) budget.left--;
   return j;
 }
 
-// the per-device allowance: a signed cookie counting today's paid lookups
-import { createHmac } from "node:crypto";
+// the per-device allowance: two homes free, then the report. A signed cookie remembers which homes this
+// device has opened, so re-opening one of them is always free and the count can't be edited.
+import { createHmac, createHash } from "node:crypto";
 const SECRET = process.env.HL_SECRET || "homelowdown-dev";
+export const FREE_HOMES = +process.env.FREE_HOMES || 2;
 const sign = s => createHmac("sha256", SECRET).update(s).digest("base64url").slice(0, 16);
+const tag = id => createHash("sha1").update(String(id).toUpperCase()).digest("base64url").slice(0, 8);
 export function readBudget(req) {
-  const day = new Date().toISOString().slice(0, 10);
-  const m = String(req.headers?.cookie || "").match(/hl_q=([\d-]+)\.(\d+)\.(\w+)/);
-  let n = 0;
-  if (m && m[1] === day && sign(`${m[1]}.${m[2]}`) === m[3]) n = +m[2];
-  return { day, used: n, left: Math.max(0, DEVICE_DAILY_CAP - n) };
+  const m = String(req.headers?.cookie || "").match(/hl_h=([\w~-]*)\.([\w-]+)/);
+  let homes = [];
+  if (m && sign(m[1]) === m[2]) homes = m[1] ? m[1].split("~") : [];
+  return { homes, left: Math.max(0, FREE_HOMES - homes.length), paid: /hl_paid=1/.test(String(req.headers?.cookie || "")) };
+}
+// may this device open this home? (free if already opened, or still within the free allowance, or paid)
+export function allow(b, id) {
+  const t = tag(id);
+  if (b.paid || b.homes.includes(t)) return true;
+  if (b.homes.length >= FREE_HOMES) return false;
+  b.homes.push(t); b.left = Math.max(0, FREE_HOMES - b.homes.length); return true;
 }
 export function writeBudget(res, b) {
-  const used = DEVICE_DAILY_CAP - b.left, v = `${b.day}.${used}`;
-  res.setHeader("Set-Cookie", `hl_q=${v}.${sign(v)}; Path=/; Max-Age=86400; SameSite=Lax; Secure; HttpOnly`);
+  const v = b.homes.join("~");
+  res.setHeader("Set-Cookie", `hl_h=${v}.${sign(v)}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly${process.env.VERCEL ? "; Secure" : ""}`);
 }
 
 // the property record + value estimate for one address, from cache when we have seen it before
