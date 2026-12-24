@@ -8,7 +8,7 @@ export default async function handler(req, res) {
   try {
     const a = await byId(id);
     if (!a) return res.status(404).json({ error: "We could not find that parcel in the state's records." });
-    const home = estimate(a);
+    a.__id = id; const home = estimate(a);
     res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
     return res.status(200).json(home);
   } catch (e) {

@@ -1,7 +1,6 @@
 // Turns one parcel record from the state's assessor file into everything the app shows for a home.
 // Every number here is an estimate from public records and published averages. The app says so on every screen.
 import { taxRate, STATE_AVG_RATE, TAX_FY } from "./taxrates.js";
-import { makeId } from "./massgis.js";
 
 // Today's average 30-year rate (Freddie Mac PMMS). Update weekly until it is fetched automatically.
 export const TODAY = { rate: 7.15, asOf: "Dec 17, 2026", source: "Freddie Mac" };
@@ -90,7 +89,7 @@ export function estimate(a) {
   };
 
   return {
-    id: makeId(a), addr: pretty(String(a.SITE_ADDR||"").replace(/\s+/g," ")), full: `${pretty(String(a.SITE_ADDR||"").replace(/\s+/g," "))}, ${city}, MA${zip ? " " + zip : ""}`, city, zip,
+    id: a.__id || a.LOC_ID, addr: pretty(String(a.SITE_ADDR||"").replace(/\s+/g," ")), full: `${pretty(String(a.SITE_ADDR||"").replace(/\s+/g," "))}, ${city}, MA${zip ? " " + zip : ""}`, city, zip,
     base, range, since, basis, multi, condo,
     rec: { style: a.STYLE || "", type: useDesc, year: +a.YEAR_BUILT || 0, units },
     facts: { assessed, fy, sqft: +a.BLD_AREA || +a.RES_AREA || 0, lot: +a.LOT_SIZE || 0, lotUnits: a.LOT_UNITS || "", rooms: +a.NUM_ROOMS || 0, stories: a.STORIES || "", zoning: a.ZONING || "", taxRate: rate, taxYear: Math.round(assessed * (rate ?? STATE_AVG_RATE) / 1000), lastSale: armsLength ? { price: salePrice, date: saleDate.toISOString().slice(0, 10) } : null },

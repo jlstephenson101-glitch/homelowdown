@@ -6,7 +6,6 @@ export default async function handler(req, res) {
   if (q.trim().length < 3) return res.status(200).json({ q, hits: [] });
   try {
     const r = await suggest(q);
-    if (r && r.needTown) return res.status(200).json({ q, hits: [], needTown: true });
     res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
     return res.status(200).json({ q, hits: r });
   } catch (e) {

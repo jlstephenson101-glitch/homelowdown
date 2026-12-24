@@ -1,35 +1,43 @@
 // MassGIS Standardized Assessors' Parcels: a free, keyless, statewide feature layer hosted at ArcGIS Online.
 // https://www.mass.gov/info-details/massgis-data-property-tax-parcels (feature layer URL current as of 4/2/2026)
-import { isTown, townName, townId, TOWNS } from "./taxrates.js";
+import { isTown, townName, TOWNS } from "./taxrates.js";
 
 const LAYER = "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0/query";
 const FIELDS = "LOC_ID,PROP_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,TOTAL_VAL,BLDG_VAL,LAND_VAL,FY,LOT_SIZE,LOT_UNITS,LS_DATE,LS_PRICE,USE_CODE,USE_DESC,YEAR_BUILT,BLD_AREA,RES_AREA,UNITS,STYLE,STORIES,NUM_ROOMS,ZONING";
 
 const q = s => "'" + String(s).replace(/'/g, "''") + "'";
-const RES_CODES = ["101","102","103","104","105","109","111","112","113","114","1010","1020","1040","1050","1090","013","031","0130","0310"];
-const townUC = tid => `TOWNID_UC IN (${RES_CODES.map(c => q(`${tid}_${c}`)).join(",")})`;
 
-// a fetch that gives up, so a slow answer from the state never hangs the app
-async function query(where, { n = 2000, fields = FIELDS, ms = 9000 } = {}) {
-  const p = new URLSearchParams({ where, outFields: fields, returnGeometry: "false", resultRecordCount: String(n), f: "json" });
+// a fetch that gives up, so a slow answer never hangs the app
+async function getJson(url, ms = 8000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   try {
-    const r = await fetch(`${LAYER}?${p}`, { headers: { accept: "application/json" }, signal: ctl.signal });
-    if (!r.ok) throw new Error(`MassGIS ${r.status}`);
-    const j = await r.json();
-    if (j.error) throw new Error(`MassGIS: ${j.error.message || "query error"}`);
-    return (j.features || []).map(f => f.attributes);
+    const r = await fetch(url, { headers: { accept: "application/json" }, signal: ctl.signal });
+    if (!r.ok) throw new Error(`upstream ${r.status}`);
+    return await r.json();
   } finally { clearTimeout(t); }
 }
-// ids handed to the app carry the town code, so the record can be fetched again by the fast path: "176-F_765823_2985631"
-export const makeId = a => `${a.TOWN_ID}-${a.LOC_ID}`;
+// The parcel layer answers a "what is at this point" question instantly (its spatial index) and a "which parcel has this
+// address" question slowly or not at all (no index on the address). So: geocode the typed address, then ask by point.
+async function parcelsAt(lon, lat, meters = 25, fields = FIELDS) {
+  const p = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", spatialRel: "esriSpatialRelIntersects", distance: String(meters), units: "esriSRUnit_Meter", outFields: fields, returnGeometry: "false", resultRecordCount: "40", f: "json" });
+  const j = await getJson(`${LAYER}?${p}`);
+  if (j.error) throw new Error(`MassGIS: ${j.error.message || "query error"}`);
+  return (j.features || []).map(f => f.attributes);
+}
+// the US Census Bureau's geocoder: free, no key, good on Massachusetts street addresses
+async function geocode(line) {
+  const p = new URLSearchParams({ address: line, benchmark: "Public_AR_Current", format: "json" });
+  const j = await getJson(`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?${p}`, 8000);
+  return (j.result?.addressMatches || []).slice(0, 3).map(m => ({ lon: m.coordinates.x, lat: m.coordinates.y, matched: m.matchedAddress || "", num: m.addressComponents?.fromAddress || "", street: m.addressComponents?.streetName || "" }));
+}
+// ids handed to the app carry the point, so the record can be fetched again by the fast path: "F_765823_2985631~-71.09401~42.44003"
+export const makeId = (a, pt) => `${a.LOC_ID}~${(+pt.lon).toFixed(6)}~${(+pt.lat).toFixed(6)}`;
 const byIdRef = { fn: async id => {
-  const m = String(id).match(/^(\d{1,3})-(.+)$/);
-  const where = m ? `${townUC(+m[1])} AND LOC_ID=${q(m[2])}` : `LOC_ID=${q(id)}`;
-  const rows = await query(where, { n: 1 });
-  return rows[0] || null; } };
+  const m = String(id).match(/^([\w]+)~(-?\d+(?:\.\d+)?)~(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const rows = await parcelsAt(+m[2], +m[3], 30);
+  return rows.find(a => a.LOC_ID === m[1]) || null; } };
 export const byId = id => byIdRef.fn(id);
-
 // the words people type for a street suffix, and how the assessor files spell them
 const SUF = { STREET: "ST", ST: "ST", ROAD: "RD", RD: "RD", AVENUE: "AVE", AVE: "AVE", AV: "AVE", DRIVE: "DR", DR: "DR", LANE: "LN", LN: "LN", LA: "LN", COURT: "CT", CT: "CT", WAY: "WAY", PLACE: "PL", PL: "PL", TERRACE: "TER", TERR: "TER", TER: "TER", CIRCLE: "CIR", CIR: "CIR", BOULEVARD: "BLVD", BLVD: "BLVD", HIGHWAY: "HWY", HWY: "HWY", PARKWAY: "PKWY", PKWY: "PKWY", SQUARE: "SQ", SQ: "SQ", TURNPIKE: "TPKE", TPKE: "TPKE", PATH: "PATH", ROW: "ROW", EXT: "EXT", EXTENSION: "EXT", PIKE: "PIKE", LOOP: "LOOP", TRAIL: "TRL", TRL: "TRL", PARK: "PARK", POINT: "PT", PT: "PT", HILL: "HILL" };
 const DIR = { N: "N", NORTH: "N", S: "S", SOUTH: "S", E: "E", EAST: "E", W: "W", WEST: "W" };
@@ -62,28 +70,28 @@ export const prettyCity = a => pretty(a.CITY);
 const suggestRef = { fn: suggestLive };
 export const suggest = input => suggestRef.fn(input);
 // The layer's only useful index is TOWNID_UC (town code + use code), so every lookup goes through it.
+const sq = s => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
 async function suggestLive(input) {
   const { num, street, city } = parse(input);
-  if (!num && !street) return [];
-  const tid = city ? townId(city) : null;
-  if (!tid) return { needTown: true };
-  const w = [townUC(tid)];
-  if (num) w.push(`ADDR_NUM=${q(num)}`);
-  const rows = await query(w.join(" AND "), { fields: "LOC_ID,TOWN_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,USE_CODE,USE_DESC,UNITS", n: num ? 2000 : 400 });
-  const sq = s => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
-  const st = sq(street), first = st.split(" ")[0];
-  let hits = rows;
-  if (st) {
-    let m = hits.filter(a => sq(a.FULL_STR).startsWith(st));
-    if (!m.length && first.length >= 2) m = hits.filter(a => sq(a.FULL_STR).startsWith(first));
-    if (!m.length && first.length >= 3) m = hits.filter(a => sq(a.FULL_STR).includes(first));
-    hits = m;
+  if (!num || !street || street.length < 3) return [];
+  const line = `${num} ${street}, ${city || ""} MA`;
+  const pts = await geocode(line);
+  if (!pts.length) return [];
+  const out = [], seen = new Set();
+  for (const pt of pts) {
+    let rows;
+    try { rows = await parcelsAt(pt.lon, pt.lat, 25, "LOC_ID,TOWN_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,USE_CODE,USE_DESC,UNITS"); } catch (e) { continue; }
+    const first = sq(street).split(" ")[0];
+    const score = a => (sq(a.ADDR_NUM) === sq(num) ? 4 : 0) + (sq(a.FULL_STR).startsWith(first) ? 2 : 0) + (/^0?1/.test(String(a.USE_CODE || "")) ? 1 : 0);
+    rows.sort((x, y) => score(y) - score(x));
+    // the parcel the address sits on, then its neighbours only if they share the number (condo units, a lot split in two)
+    const best = rows[0]; if (!best) continue;
+    const keep = rows.filter(a => score(a) >= Math.max(3, score(best) - 1));
+    for (const a of keep) { const k = a.LOC_ID + "|" + a.SITE_ADDR; if (seen.has(k)) continue; seen.add(k);
+      out.push({ id: makeId(a, pt), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP || "", use: a.USE_DESC || "", units: a.UNITS || 0, score: score(a) }); }
+    if (out.length >= 6) break;
   }
-  hits.sort((x, y) => sq(x.FULL_STR).localeCompare(sq(y.FULL_STR)) || sq(x.ADDR_NUM).localeCompare(sq(y.ADDR_NUM), undefined, { numeric: true }) || sq(x.SITE_ADDR).localeCompare(sq(y.SITE_ADDR)));
-  const seen = new Set();
-  return hits.filter(a => a.LOC_ID && !seen.has(a.LOC_ID + "|" + a.SITE_ADDR) && seen.add(a.LOC_ID + "|" + a.SITE_ADDR)).slice(0, 8).map(a => ({
-    id: makeId(a), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP || "", use: a.USE_DESC || "", units: a.UNITS || 0
-  }));
+  return out.sort((x, y) => y.score - x.score).slice(0, 6).map(({ score, ...h }) => h);
 }
 
 export { TOWNS };
@@ -94,7 +102,7 @@ const MOCK=[{LOC_ID:"M_1",TOWN_ID:176,PROP_ID:"1",SITE_ADDR:"77 DEXTER ST",ADDR_
 {LOC_ID:"M_3",TOWN_ID:208,PROP_ID:"3",SITE_ADDR:"12 HIGH ROCK RD",ADDR_NUM:"12",FULL_STR:"HIGH ROCK RD",CITY:"NORTH ANDOVER",ZIP:"01845",TOTAL_VAL:1120000,FY:2025,LOT_SIZE:1.1,LS_DATE:"20090301",LS_PRICE:560000,USE_CODE:"101",USE_DESC:"SINGLE FAMILY",YEAR_BUILT:1998,BLD_AREA:3400,UNITS:1,STYLE:"COLONIAL",STORIES:"2",NUM_ROOMS:9},
 {LOC_ID:"M_4",TOWN_ID:274,PROP_ID:"4",SITE_ADDR:"5 MAIN ST",ADDR_NUM:"5",FULL_STR:"MAIN ST",CITY:"SOMERVILLE",ZIP:"02145",TOTAL_VAL:980000,FY:2026,LOT_SIZE:3000,LOT_UNITS:"SF",LS_DATE:"",LS_PRICE:0,USE_CODE:"104",USE_DESC:"TWO FAMILY",YEAR_BUILT:1890,BLD_AREA:2600,UNITS:2,STYLE:"VICTORIAN",STORIES:"2.5",NUM_ROOMS:11}];
 if (process.env.HL_MOCK) {
-  const mb = async id => MOCK.find(a => makeId(a) === id || a.LOC_ID === id) || null;
-  const ms = async input => { const { num, street, city } = parse(input); if (!city) return { needTown: true }; return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: makeId(a), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
+  const mb = async id => MOCK.find(a => String(id).startsWith(a.LOC_ID + "~") || a.LOC_ID === id) || null;
+  const ms = async input => { const { num, street, city } = parse(input); return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: makeId(a,{lon:-71.1,lat:42.4}), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
   byIdRef.fn = mb; suggestRef.fn = ms;
 }
