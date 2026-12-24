@@ -25,7 +25,7 @@ async function call(path, params, budget) {
 // device has opened, so re-opening one of them is always free and the count can't be edited.
 import { createHmac, createHash } from "node:crypto";
 const SECRET = process.env.HL_SECRET || "homelowdown-dev";
-export const FREE_HOMES = +process.env.FREE_HOMES || 2;
+export const FREE_HOMES = +process.env.FREE_HOMES || 1;
 const sign = s => createHmac("sha256", SECRET).update(s).digest("base64url").slice(0, 16);
 const tag = id => createHash("sha1").update(String(id).toUpperCase()).digest("base64url").slice(0, 8);
 export function readBudget(req) {
