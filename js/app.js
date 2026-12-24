@@ -130,7 +130,7 @@ function go(p){clearTimeout(tmr);page=p;render(true);setTimeout(sweep,330);if(p=
 
 // ---------- the slips ----------
 let hist=[];
-const OPEN={pros:()=>openPros(),list:()=>openList(),project:j=>openProject(j),goal:k=>openGoal(k),plan:()=>openPlan(),soon:k=>openSoon(k),report:()=>openReport()};
+const OPEN={part:i=>openPart(i),pros:()=>openPros(),list:()=>openList(),project:j=>openProject(j),goal:k=>openGoal(k),plan:()=>openPlan(),soon:k=>openSoon(k),report:()=>openReport()};
 function goBack(){hist.pop();const h=hist[hist.length-1];if(!h){hist=[];return closeSheet()}OPEN[h.t](h.a);$("#sheet").scrollTop=h.y||0}
 function showSheet(html,me){const sh=$("#sheet"),top=hist[hist.length-1];if(!cur)hist=[];if(!(top&&cur&&top.t===me.t&&top.a===me.a)){if(top&&cur)top.y=sh.scrollTop;hist.push(me)}
  cur=true;sh.innerHTML=html;const bk=sh.querySelector(".st-b");if(bk&&hist.length>1){bk.hidden=false;bk.nextElementSibling.hidden=true}sh.inert=false;sh.scrollTop=0;sh.classList.add("on");$("#scrim").classList.add("on");sh.focus({preventScroll:true})}
@@ -177,44 +177,51 @@ const two=()=>`<div class="st-two"><button class="btn q" data-act="save"${saved?
 function openPlan(){const n=picks.size,c=sum("c"),a=sum("a"),lo=a<c;listOpen=false;from=null;
  showSheet(`${stTop()}<h2 class="st-h" id="sh-t">Your plan · ${n} project${pl(n)}</h2><div class="e-h"><span>Cost</span><span>Back<br>per $1</span></div><div class="st-lines st-list">${[...picks].sort((x,y)=>x-y).map(j=>`<div class="e-l"><span>${esc(P[j].n)}</span><i class="ld"></i><small>${cost(P[j])}</small><b>${val(P[j])}</b></div>`).join("")}</div>${lo?stHero("It costs more than it adds by about",money(c-a),false,true):stHero("You come out ahead by about",money(a-c))}<p class="st-n">${money(c)} in, about ${a<0?"−":""}${money(Math.abs(a))} added. Your home would be worth about ${money(BASE+a)}.${lo?` <b>Don't let us stop you if you really want to do this.</b>`:""}${[...picks].some(j=>P[j].a==null)?" Not counted in the value: "+[...picks].filter(j=>P[j].a==null).map(j=>esc(P[j].m||P[j].n)).join(", ")+". We have no reliable number for it.":""}</p>${two()}<button class="lnk" data-act="pro" data-k="lenders">Need a loan for this? Find lenders →</button><p class="fine">Estimates from published averages, not quotes.</p>`,{t:"plan"})}
 // the facts the state has on file for the home, and what the full report will add
-let COMPS=null,COMPS_FOR="";
+let COMPS=null,COMPS_FOR="",RISK=null,RISK_FOR="",RENTV=null,RENTV_FOR="";
+const L_=()=>(HM.L.ed||HM.L.bal>0)?HM.L:null;
+const sec=(id,title,html)=>`<h3 class="rp-h">${title}</h3><div id="${id}">${html}</div>`;
 function openReport(){const F=HM.facts,d=F.lastSale?new Date(F.lastSale.date+"T12:00:00"):null;listOpen=false;
  const fact=(k,v)=>v?`<div><span>${k}</span><b>${v}</b></div>`:"";
  const paid=!!(HM.access&&HM.access.paid);
- showSheet(`${stTop()}<h2 class="st-h" id="sh-t">The lowdown on ${esc(HM.addr)}</h2><p class="st-w">${paid?"Your full report.":"What the public record says about your home."}</p>
+ if(COMPS_FOR!==HM.id){COMPS=null}if(RISK_FOR!==HM.id){RISK=null}if(RENTV_FOR!==HM.id){RENTV=null}
+ showSheet(`${stTop()}<h2 class="st-h" id="sh-t">The lowdown on ${esc(HM.addr)}</h2><p class="st-w">${paid?"Your full report. Tap any number to change it; open “How we got this” under each part.":"What the public record says about your home."}</p>
  <div class="facts">${fact("Worth about",money(BASE))}${F.assessed?fact("Assessed · "+(HM.state==="MA"?"FY":"")+F.fy,money(F.assessed)):""}${fact("Built",F.year||HM.rec.year)}${fact("Living area",F.sqft?F.sqft.toLocaleString()+" sq ft":"")}${fact("Lot",F.lot?(F.lot<5?F.lot.toFixed(2)+" acres":F.lot.toLocaleString()+" sq ft"):"")}${fact("Style",HM.rec.style?esc(HM.rec.style.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase())):"")}${fact("Type",esc(HM.rec.type))}${fact("Units",HM.rec.units>1?HM.rec.units:"")}${fact("Beds · baths",HM.rec.beds?HM.rec.beds+" · "+HM.rec.baths:"")}${fact("Rooms",F.rooms||"")}${fact("Property tax",money(F.taxYear)+" /yr")}${fact("Last sale",d?money(F.lastSale.price)+" · "+d.toLocaleDateString("en-US",{month:"short",year:"numeric"}):"")}${fact("Zoning",esc(F.zoning))}</div>
  ${HM.grade==="area"?`<div class="soon"><b>A neighborhood estimate for now.</b> We don't have the record for this exact home yet, so this is what homes around it are worth.</div>`:""}
  <p class="st-n">Value is our estimate from ${esc(HM.basis)}; likely between ${money(HM.range[0])} and ${money(HM.range[1])}. Not an appraisal.</p>
+ ${paid?sec("rp-verdict","What the numbers lean toward",RPT.verdict(HM,L_(),COMPS&&COMPS.comps,RISK&&RISK.market))+sec("rp-cycle","Your market right now",RPT.cycle(RISK&&RISK.market)):""}
  <h3 class="rp-h">Nearby sales</h3><div id="rp-comps" class="rp-comps"><p class="grp">Looking up sales near you…</p></div>
  ${paid?paidSections():""}
- ${reportOffer()}${paid?`<button class="btn" data-act="print">Print or save as PDF</button>`:""}<button class="btn${paid?" ghost":" ghost"}" data-act="close">Back to my home</button><p class="fine">Source: ${esc(HM.source)}.</p>`,{t:"report"});
- loadComps(paid)}
+ ${reportOffer()}${paid?`<button class="btn" data-act="print">Print or save as PDF</button>`:""}<button class="btn ghost" data-act="close">Back to my home</button><p class="fine">Source: ${esc(HM.source)}.</p>`,{t:"report"});
+ loadComps(paid);if(paid){loadRisk();loadRent()}}
+function paidSections(){const L=L_();
+ return sec("rp-offer","Should you take this offer?",RPT.offer(HM,COMPS&&COMPS.comps))+sec("rp-price","If you listed it",RPT.priceIt(HM,COMPS&&COMPS.comps))+sec("rp-month","Best time to list",RPT.bestMonth(HM))
+ +`<h3 class="rp-h">Your projects and your tax bill</h3>${taxTable()}`+sec("rp-opt","Best use of a budget",RPT.optimizerHtml(P,new Set([...picks].map(j=>P[j].id))))
+ +sec("rp-refi","Refi watch",RPT.refi(HM,L).html)+sec("rp-heloc","What you could borrow against it",RPT.heloc(HM,HM.L).html)+sec("rp-payoff","Paying it off sooner",RPT.payoff(L))
+ +sec("rp-rent","As a rental",RPT.rentDeep(HM,L,RENTV))+sec("rp-parts","Big tickets coming",RPT.bigTickets(HM,P))+sec("rp-season","This season's to-do list",RPT.seasonal(HM))
+ +sec("rp-ins","Insurance",RPT.insurance(HM))+sec("rp-flood","Flood zone",RPT.flood(RISK&&RISK.flood))+sec("rp-taxf","Next year's tax bill",RPT.taxForecast(HM))
+ +`<h3 class="rp-h">Share</h3><p class="rp-v">Send this home to a spouse, parent or agent — they get the free lowdown; the full report stays yours.</p><button class="btn ghost" data-act="share">Copy the link</button>`}
+const re=(id,html)=>{const el=$("#"+id);if(el)el.innerHTML=html};
+function refreshDerived(){const L=L_(),C=COMPS&&COMPS.comps,M=RISK&&RISK.market;re("rp-verdict",RPT.verdict(HM,L,C,M));re("rp-cycle",RPT.cycle(M));re("rp-offer",RPT.offer(HM,C));re("rp-price",RPT.priceIt(HM,C));re("rp-rent",RPT.rentDeep(HM,L,RENTV));re("rp-flood",RPT.flood(RISK&&RISK.flood))}
+async function loadRisk(){try{const r=await fetch(`/api/risk?id=${encodeURIComponent(HM.id)}&state=${encodeURIComponent(HM.state||"")}`);RISK=await r.json();RISK_FOR=HM.id;refreshDerived()}catch(e){RISK={flood:{error:1}};refreshDerived()}}
+async function loadRent(){try{const r=await fetch(`/api/rent?id=${encodeURIComponent(HM.id)}&address=${encodeURIComponent(HM.full||"")}`);RENTV=await r.json();RENTV_FOR=HM.id;if(RENTV&&RENTV.rent){HM.rent.rent=Math.round(RENTV.rent/100)*100;HM.rent.empty=Math.round(HM.rent.rent*.06)}refreshDerived()}catch(e){}}
 // the recent sales around this home: the full list once paid, a glimpse before
 async function loadComps(paid){const box=()=>$("#rp-comps");if(!box())return;
  try{if(COMPS_FOR!==HM.id||!COMPS||(paid&&COMPS.locked)){const r=await fetch(`/api/comps?id=${encodeURIComponent(HM.id)}&use=${encodeURIComponent(HM.rec.use||"")}`);COMPS=await r.json();COMPS_FOR=HM.id}
   const C=COMPS,b=box();if(!b)return;
   if(C.error){b.innerHTML=`<p class="grp">${esc(C.error)}</p>`;return}
-  if(C.locked){b.innerHTML=C.count?`<div class="rp-lock"><b>${C.count} recent sale${C.count===1?"":"s"} within half a mile.</b> The nearest went for about ${money(C.nearest.price)}${C.nearest.dist!=null?` · ${C.nearest.dist} mi away`:""}. The full report lists every one with size, price per square foot and date.</div>`:`<p class="grp">No recent sales close by yet — the full report keeps checking.</p>`;return}
-  if(!C.comps||!C.comps.length){b.innerHTML=`<p class="grp">No recent sales of similar homes close by.</p>`;return}
+  if(C.locked){b.innerHTML=C.count?`<div class="rp-lock"><b>${C.count} recent sale${C.count===1?"":"s"} within a mile.</b> The nearest went for about ${money(C.nearest.price)}${C.nearest.dist!=null?` · ${C.nearest.dist} mi away`:""}. The full report lists every one with size, price per square foot and date.</div>`:`<p class="grp">No recent sales close by yet — the full report keeps checking.</p>`;return}
+  if(!C.comps||!C.comps.length){b.innerHTML=`<p class="grp">No recent sales of similar homes close by.</p>`;if(paid)refreshDerived();return}
   const my=HM.facts.sqft?Math.round(BASE/HM.facts.sqft):0;
   const med=a=>{const v=a.filter(Boolean).sort((x,y)=>x-y);return v.length?v[Math.floor(v.length/2)]:0},mp=med(C.comps.map(c=>c.ppsf));
   const rk=RPT.rank(HM,C.comps);
-  b.innerHTML=`<div class="rp-sum">${my?`<div><span>Your home</span><b>${money(my)}/sq ft</b></div>`:""}${mp?`<div><span>Nearby median</span><b>${money(mp)}/sq ft</b></div>`:""}${rk?`<div><span>Neighbor rank</span><b>Top ${Math.max(rk.top,5)}%</b></div>`:my&&mp?`<div><span>Difference</span><b>${my>=mp?"+":"−"}${Math.round(Math.abs(my-mp)/mp*100)}%</b></div>`:""}</div>${rk?`<p class="rp-v">${rk.line}</p>`:""}
+  b.innerHTML=`<div class="rp-sum">${my?`<div><span>Your home</span><b>${money(my)}/sq ft</b></div>`:""}${mp?`<div><span>Nearby median</span><b>${money(mp)}/sq ft</b></div>`:""}${rk?`<div><span>Neighbor rank</span><b>Top ${rk.top}%</b></div>`:my&&mp?`<div><span>Difference</span><b>${my>=mp?"+":"−"}${Math.round(Math.abs(my-mp)/mp*100)}%</b></div>`:""}</div>${rk?`<p class="rp-v">${rk.line}</p>`:""}
   <div class="rp-list">${C.comps.map(c=>`<div class="rp-c"><div class="rp-a"><b>${esc(c.addr)}</b><small>${esc(c.city)}${c.dist!=null?` · ${c.dist} mi`:""}${c.date?` · ${new Date(c.date+"T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"})}`:""}</small></div><div class="rp-p"><b>${money(c.price)}</b><small>${c.sqft?c.sqft.toLocaleString()+" sq ft · "+money(c.ppsf)+"/sq ft":""}${c.beds?` · ${c.beds} bd ${c.baths} ba`:""}${c.year?` · ${c.year}`:""}</small></div></div>`).join("")}</div>
-  <p class="fine">${C.kind==="listings"?"Recent sale listings of similar homes, as last seen on the market; the sold price can differ.":"The last recorded sale on each nearby parcel, from the assessor's file."} ${esc(C.source)}.</p>`}
+  <p class="fine">${C.kind==="listings"?"Recent sale listings of similar homes, as last seen on the market; the sold price can differ.":"The last recorded sale on each nearby parcel, from the assessor's file."} ${esc(C.source)}.</p>${rk?rk.how:""}`;
+  if(paid)refreshDerived()}
  catch(e){const b=box();if(b)b.innerHTML=`<p class="grp">Nearby sales did not load. Try again in a moment.</p>`}}
-// the rest of the paid report
-let BUDGET=50000;
-function paidSections(){const L=HM.L;
- return `<h3 class="rp-h">Your projects and your tax bill</h3>${taxTable()}
- <h3 class="rp-h">Best use of a budget</h3><div id="rp-opt">${RPT.optimizerHtml(P,BUDGET,new Set([...picks].map(j=>P[j].id)))}</div>
- <h3 class="rp-h">Refi watch</h3>${RPT.refi(HM,(L.ed||L.bal>0)?L:null,TODAY).html}
- <h3 class="rp-h">What you could borrow against it</h3>${RPT.heloc(HM,L).html}
- <h3 class="rp-h">Paying it off sooner</h3>${RPT.payoff((L.ed||L.bal>0)?L:null)}
- <h3 class="rp-h">Big tickets coming</h3>${RPT.bigTickets(HM,P)}
- <h3 class="rp-h">This season's to-do list</h3>${RPT.seasonal(HM)}
- <h3 class="rp-h">Insurance sanity check</h3>${RPT.insurance(HM)}
- <h3 class="rp-h">Share</h3><p class="rp-v">Send this home to a spouse, parent or agent — they get the free lowdown; the full report stays yours.</p><button class="btn ghost" data-act="share">Copy the link</button>`}
+// one big-ticket part, opened from the report
+function openPart(i){const c=RPT.partCard(i,P),j=c.pid?PID[c.pid]:-1;listOpen=false;
+ showSheet(`${stTop()}<h2 class="st-h" id="sh-t">${esc(c.title)}</h2>${c.html}${j>=0?`<button class="btn" data-act="open" data-j="${j}">See the project and its sources →</button>`:""}<button class="btn ghost" data-act="back">Back to the report</button>`,{t:"part",a:i})}
 // what each project does to the yearly tax bill, at this home's effective rate
 function taxTable(){const F=HM.facts,rate=F.taxRate!=null?F.taxRate/1000:(F.taxYear&&F.assessed?F.taxYear/F.assessed:F.taxYear&&BASE?F.taxYear/BASE:0.011);
  const list=(picks.size?[...picks].map(j=>P[j]):P.filter(p=>vis(p)&&p.a>0).slice(0,8)).filter(Boolean);
@@ -231,7 +238,7 @@ function openSoon(k){listOpen=false;
 function tog(j){picks.has(j)?picks.delete(j):picks.add(j);saved=false;dot=-1;if(page==="list")paintList();if(listOpen)openList(true)}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");
  if(!b){if(dot>=0){dot=-1;paintList()}return}
- const a=b.dataset.act,j=+b.dataset.j,k=b.dataset.k;
+ const a=b.dataset.act,j=+(b.dataset.j??(a==="open"?b.dataset.k:NaN)),k=b.dataset.k;
  if(a==="dot"){if(dot===j)return openProject(j);dot=j;return paintList()}
  if(a==="side"){if(side===k)return;side=k;dot=-1;$("#v .c-house").outerHTML=house();const sg=$("#v .seg");sg.classList.toggle("in",k==="in");sg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.k===k));return paintList()}
  if(a==="open")return openProject(j);
@@ -257,7 +264,12 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");
  if(a==="pro")return openSoon(k||"pros");
  if(a==="opt"){dest=["list","loan","sell","rent","pros"][+k]||null;ask();return}
  if(a==="intro"){ask();return}
- if(a==="budget"){BUDGET=+k||50000;const o=$("#rp-opt");if(o)o.innerHTML=RPT.optimizerHtml(P,BUDGET,new Set([...picks].map(j=>P[j].id)));return}
+ if(a==="budget"){RPT.S.budget=+k||50000;re("rp-opt",RPT.optimizerHtml(P,new Set([...picks].map(j=>P[j].id))));return}
+ if(a==="rp-rate"){RPT.S.rate=+k;re("rp-refi",RPT.refi(HM,L_()).html);return}
+ if(a==="rp-term"){RPT.S.term=+k;re("rp-refi",RPT.refi(HM,L_()).html);return}
+ if(a==="rp-extra"){RPT.S.extra=+k;re("rp-payoff",RPT.payoff(L_()));return}
+ if(a==="rp-offer"){RPT.S.offer=+k;re("rp-offer",RPT.offer(HM,COMPS&&COMPS.comps));return}
+ if(a==="rp-part")return openPart(+k);
  if(a==="share"){const u=`${location.origin}/?h=${encodeURIComponent(HM.id)}`;const done=()=>{const b=e.target.closest("button");if(b){b.textContent="Link copied";setTimeout(()=>b.textContent="Copy the link",1800)}};if(navigator.share){navigator.share({title:"The lowdown on "+HM.addr,url:u}).catch(()=>{});return}navigator.clipboard?.writeText(u).then(done,done);return}
  if(a==="print"){window.open(`/report.html?h=${encodeURIComponent(HM.id)}`,"_blank");return}
  if(a==="buy"){const id=WANT||(HM&&HM.id);if(!id)return;location.href=`/api/checkout?id=${encodeURIComponent(id)}&label=${encodeURIComponent(WANTLABEL||(HM?HM.addr+", "+HM.city:""))}`;return}

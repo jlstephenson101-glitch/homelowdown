@@ -389,3 +389,11 @@ button.bk{flex:none;display:inline-flex;align-items:center;min-height:36px;margi
 .rp-t2 .rp-th,.rp-t2 .rp-tr{grid-template-columns:1fr auto}
 .rp-t3 .rp-th,.rp-t3 .rp-tr{grid-template-columns:1.3fr 1fr .8fr}
 .rp-comps .chips,.sheet .rp-h+.chips{margin-bottom:8px}
+
+.rp-how{margin:8px 0 2px;font-size:13px}.rp-how summary{cursor:pointer;color:var(--mu);font-weight:600;list-style:none;padding:6px 0}.rp-how summary::before{content:"?";display:inline-grid;place-items:center;width:16px;height:16px;margin-right:6px;border:1.5px solid var(--mu);border-radius:50%;font-size:10px}.rp-how[open] summary::before{content:"–"}.rp-how div{padding:4px 0 6px;line-height:1.5;color:#2a3a52}
+.rp-l{margin:8px 0 0;font:500 10.5px/1.2 var(--nf);letter-spacing:.05em;text-transform:uppercase;color:var(--mu)}
+.rp-chips{margin-top:6px}.rp-chips button[aria-pressed=true]{background:var(--tx);color:#fff}
+.rp-big{font-size:17px}
+.rp-bars{display:flex;flex-direction:column;gap:6px;margin:8px 0}.rp-bar{position:relative;height:26px;background:#eef1f5;border-radius:4px;overflow:hidden}.rp-bar span{display:block;height:100%;background:var(--hl);transition:width .4s}.rp-bar i{position:absolute;inset:0;display:flex;align-items:center;padding:0 10px;font:600 12.5px var(--f);font-style:normal}
+.rp-tr.tap{cursor:pointer}.rp-tr.tap:hover{background:#f3f6fa}.rp-tr.tap span:first-child::after{content:" ›";color:var(--mu)}
+.rp-tax,.rp-bars,.rp-how{flex:none}

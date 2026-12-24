@@ -29,6 +29,9 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{
 .rp-v{margin:6px 0 10px}.rp-ul{margin:0;padding-left:18px}.rp-ul li{margin:3px 0}
 .rp-tax{border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:13.5px}.rp-th,.rp-tr{display:grid;grid-template-columns:1fr 110px 110px;gap:8px;padding:7px 10px}.rp-th{font:500 11px/1.2 var(--f);letter-spacing:.06em;text-transform:uppercase;color:var(--mu);border-bottom:1px solid var(--line)}.rp-tr+.rp-tr{border-top:1px solid var(--line)}.rp-tr span:nth-child(n+2),.rp-th span:nth-child(n+2){text-align:right}
 .rp-t2 .rp-th,.rp-t2 .rp-tr{grid-template-columns:1fr auto}.rp-t3 .rp-th,.rp-t3 .rp-tr{grid-template-columns:1.3fr 1fr .8fr}.rp-tax .fine,.fine{color:var(--mu);font-size:12.5px}
+.rp-how{margin:8px 0 2px;font-size:12.5px;color:#2a3a52}.rp-how summary{font-weight:600;color:var(--mu);cursor:pointer;padding:4px 0}.rp-how div{padding:2px 0 4px;line-height:1.5}
+.rp-big{font-size:17px}.rp-bars{display:flex;flex-direction:column;gap:6px;margin:8px 0}.rp-bar{position:relative;height:24px;background:#eef1f5;border-radius:4px;overflow:hidden}.rp-bar span{display:block;height:100%;background:var(--hl)}.rp-bar i{position:absolute;inset:0;display:flex;align-items:center;padding:0 10px;font:600 12px var(--f);font-style:normal}
+.rp-parts p{margin:6px 0;font-size:12.5px;color:#2a3a52}.rp-l{display:none}
 .err{padding:20px;border:1.5px dashed var(--ink);border-radius:8px}
 @media print{html,body{background:#fff}.page{padding:0;max-width:none}.btns{display:none}h2{break-after:avoid}tr{break-inside:avoid}@page{margin:16mm}}
 @media (max-width:600px){.hero,.facts,.sum{grid-template-columns:1fr 1fr}}
@@ -40,7 +43,7 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{
 <script src="/js/report.js"></script>
 <script>
 (async()=>{
- const $=s=>document.querySelector(s),esc=t=>String(t??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;"),money=n=>"$"+Math.round(n).toLocaleString();
+ const $=s=>document.querySelector(s),esc=RPT.esc,money=RPT.money;
  const id=new URLSearchParams(location.search).get("h")||"";
  const pg=$("#pg");
  const fail=m=>pg.innerHTML=`<div class="err"><b>${esc(m)}</b><p>Open the home in <a href="/?h=${encodeURIComponent(id)}">HomeLowdown</a> and tap Full report.</p></div>`;
@@ -48,10 +51,10 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{
  const r=await fetch(`/api/home?id=${encodeURIComponent(id)}`),H=await r.json();
  if(!r.ok||H.error)return fail(H.error||"Could not load this home.");
  if(!(H.access&&H.access.paid))return fail("This report is part of the paid lowdown for this home.");
+ window.TODAY=H.today?.rate||7;
  const F=H.facts,base=H.base,d=F.lastSale?new Date(F.lastSale.date+"T12:00:00"):null;
  const picks=(()=>{try{return JSON.parse(localStorage.getItem("hl-plan-"+id)||"[]")}catch(e){return[]}})();
  const L=(()=>{try{const o=JSON.parse(localStorage.getItem("hl-loan-"+id)||"null");if(o&&o.bal>0)return {...o,ed:true}}catch(e){} return H.loan&&H.loan.bal>0?{bal:H.loan.bal,rate:H.loan.rate,yrs:H.loan.yrs,ed:false}:null})();
- window.TODAY=H.today?.rate||7;
  const P=window.P||[],byId=Object.fromEntries(P.map(p=>[p.id,p]));
  const list=(picks.length?picks.map(i=>byId[i]).filter(Boolean):P.filter(p=>!p.only&&p.a>0).slice(0,8));
  const rate=F.taxRate!=null?F.taxRate/1000:(F.taxYear&&F.assessed?F.taxYear/F.assessed:F.taxYear&&base?F.taxYear/base:0.011);
@@ -59,37 +62,34 @@ td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{
  const fact=(k,v)=>v?`<div><span>${k}</span><b>${v}</b></div>`:"";
  const sell=(()=>{const se=H.sell,agent=base*se.pct/100,tax=base*((se.taxPct??0.456)/100);return {agent,tax,legal:se.legal,net:base-agent-tax-se.legal}})();
  const rent=H.rent,rentKeep=rent.rent-rent.empty-rent.tax-rent.ins-rent.up-rent.res;
+ // the extras: comps, flood + market, rent valuation
+ const [C,R,RV]=await Promise.all([fetch(`/api/comps?id=${encodeURIComponent(id)}&use=${encodeURIComponent(H.rec.use||"")}`).then(r=>r.json()).catch(()=>({})),fetch(`/api/risk?id=${encodeURIComponent(id)}&state=${encodeURIComponent(H.state||"")}`).then(r=>r.json()).catch(()=>null),fetch(`/api/rent?id=${encodeURIComponent(id)}&address=${encodeURIComponent(H.full||"")}`).then(r=>r.json()).catch(()=>null)]);
+ if(RV&&RV.rent){H.rent.rent=Math.round(RV.rent/100)*100;H.rent.empty=Math.round(H.rent.rent*.06)}
+ const comps=C&&C.comps||[],M=R&&R.market,o={print:true};
+ const sec=(t,h)=>`<h2>${t}</h2>${h}`;
+ const compsHtml=(()=>{if(!comps.length)return `<p class="note">No recent sales of similar homes close by.</p>`;const my=F.sqft?Math.round(base/F.sqft):0,v=comps.map(x=>x.ppsf).filter(Boolean).sort((a,b)=>a-b),mp=v.length?v[Math.floor(v.length/2)]:0,rk=RPT.rank(H,comps);
+  return `<div class="sum">${my?`<div><span>Your home</span><b>${money(my)}/sq ft</b></div>`:""}${mp?`<div><span>Nearby median</span><b>${money(mp)}/sq ft</b></div>`:""}${rk?`<div><span>Neighbor rank</span><b>Top ${rk.top}%</b></div>`:""}</div>${rk?`<p class="rp-v">${rk.line}</p>`:""}
+  <table><thead><tr><th>Address</th><th class="n">Price</th><th class="n">Size</th><th class="n">$/sq ft</th><th class="n">When</th></tr></thead><tbody>${comps.map(x=>`<tr><td>${esc(x.addr)}<small>${esc(x.city)}${x.dist!=null?" · "+x.dist+" mi":""}${x.beds?" · "+x.beds+" bd "+x.baths+" ba":""}${x.year?" · "+x.year:""}</small></td><td class="n">${money(x.price)}</td><td class="n">${x.sqft?x.sqft.toLocaleString():"—"}</td><td class="n">${x.ppsf?money(x.ppsf):"—"}</td><td class="n">${x.date?new Date(x.date+"T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"}):"—"}</td></tr>`).join("")}</tbody></table>
+  <p class="note">${C.kind==="listings"?"Recent sale listings of similar homes, as last seen on the market; the sold price can differ.":"The last recorded sale on each nearby parcel, from the assessor's file."} ${esc(C.source||"")}.</p>${rk?rk.how:""}`})();
  pg.innerHTML=`
  <div class="top"><div class="mark">HOME<b>LOWDOWN</b></div><div class="date">${new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</div></div>
  <div class="btns"><button onclick="print()">Print / Save as PDF</button><a href="/?h=${encodeURIComponent(id)}">Back to the app</a></div>
  <h1>${esc(H.full)}</h1><p class="sub">${esc([H.rec.type,H.rec.style,H.rec.year?"built "+H.rec.year:""].filter(Boolean).join(" · "))}</p>
  <div class="hero"><div class="big"><span>Worth about</span><b>${money(base)}</b><small>likely ${money(H.range[0])} – ${money(H.range[1])}</small></div><div><span>If you sold</span><b>${money(sell.net)}</b><small>after typical fees</small></div><div><span>If you rented</span><b>${money(rent.rent)}/mo</b><small>keep ~${money(rentKeep)}/mo before any mortgage</small></div></div>
  <p class="note">Value from ${esc(H.basis)}. ${esc(H.since)}. Not an appraisal.</p>
- <h2>The record</h2><div class="facts">${fact("Assessed"+(F.fy?" · "+(H.state==="MA"?"FY":"")+F.fy:""),F.assessed?money(F.assessed):"")}${fact("Living area",F.sqft?F.sqft.toLocaleString()+" sq ft":"")}${fact("Lot",F.lot?(F.lot<5?F.lot.toFixed(2)+" acres":F.lot.toLocaleString()+" sq ft"):"")}${fact("Beds · baths",H.rec.beds?H.rec.beds+" · "+H.rec.baths:"")}${fact("Rooms",F.rooms||"")}${fact("Units",H.rec.units>1?H.rec.units:"")}${fact("Property tax",money(F.taxYear)+" /yr")}${fact("Last sale",d?money(F.lastSale.price)+" · "+d.toLocaleDateString("en-US",{month:"short",year:"numeric"}):"")}${fact("Zoning",esc(F.zoning))}${fact("Stories",F.stories||"")}</div>
- <h2>Nearby sales</h2><div id="comps"><p class="note">Loading…</p></div>
- <h2>Projects: what they add, what they cost, and the tax bill</h2>
- <table><thead><tr><th>Project</th><th class="n">Cost</th><th class="n">Adds at sale</th><th class="n">Tax / yr</th></tr></thead><tbody>${list.map(p=>`<tr><td>${esc(p.m)}<small>${esc(p.w)}</small></td><td class="n">${money(p.c)}</td><td class="n">${p.a>0?"+"+money(p.a):"—"}</td><td class="n">${p.a>0?"+"+money(p.a*rate):"—"}</td></tr>`).join("")}<tr><td><b>${picks.length?"Your plan":"Top projects here"}</b></td><td class="n"><b>${money(cost)}</b></td><td class="n"><b>+${money(add)}</b></td><td class="n"><b>+${money(add*rate)}</b></td></tr></tbody></table>
- <p class="note">Costs and resale values are published regional averages, not quotes. Tax per year is the value added × your effective rate (${(rate*100).toFixed(2)}% of value); assessors rarely re-value every project in the same year, so treat it as the ceiling.</p>
- <h2>Best use of a budget</h2>${RPT.optimizerHtml(P,50000,new Set(picks),{print:true})}
- <h2>Refi watch</h2>${RPT.refi(H,L,window.TODAY).html}
- <h2>What you could borrow against it</h2>${RPT.heloc(H,L).html}
- <h2>Paying it off sooner</h2>${RPT.payoff(L)}
- <h2>Big tickets coming</h2>${RPT.bigTickets(H,P)}
- <h2>This season's to-do list</h2>${RPT.seasonal(H)}
- <h2>Insurance sanity check</h2>${RPT.insurance(H)}
- <h2>Selling and renting</h2>
- <table><tbody><tr><td>Sale price (our estimate)</td><td class="n">${money(base)}</td></tr><tr><td>Agent fees (${H.sell.pct}%)</td><td class="n">−${money(sell.agent)}</td></tr><tr><td>State transfer tax</td><td class="n">−${money(sell.tax)}</td></tr><tr><td>Attorney and paperwork</td><td class="n">−${money(sell.legal)}</td></tr><tr><td><b>Before paying off any mortgage</b></td><td class="n"><b>${money(sell.net)}</b></td></tr></tbody></table>
- <table style="margin-top:10px"><tbody><tr><td>${esc(rent.label)} (typical)</td><td class="n">${money(rent.rent)}/mo</td></tr><tr><td>Vacancy, tax, insurance, upkeep, reserves</td><td class="n">−${money(rent.empty+rent.tax+rent.ins+rent.up+rent.res)}/mo</td></tr><tr><td><b>Kept each month, before any mortgage</b></td><td class="n"><b>${money(rentKeep)}/mo</b></td></tr></tbody></table>
- <p class="note">${esc(rent.fine)} Selling fees are typical for ${esc(H.stateName||"your state")}, not quotes.</p>
- <div class="foot">HomeLowdown · homelowdown.com · Every figure is an estimate from public records and published averages, not an appraisal, a listing or an offer. Source: ${esc(H.source)}.</div>`;
- try{const c=await (await fetch(`/api/comps?id=${encodeURIComponent(id)}&use=${encodeURIComponent(H.rec.use||"")}`)).json();const box=$("#comps");
-  if(!c.comps||!c.comps.length){box.innerHTML=`<p class="note">No recent sales of similar homes close by.</p>`;return}
-  const my=F.sqft?Math.round(base/F.sqft):0,v=c.comps.map(x=>x.ppsf).filter(Boolean).sort((a,b)=>a-b),mp=v.length?v[Math.floor(v.length/2)]:0;
-  const rk=RPT.rank(H,c.comps);
-  box.innerHTML=`<div class="sum">${my?`<div><span>Your home</span><b>${money(my)}/sq ft</b></div>`:""}${mp?`<div><span>Nearby median</span><b>${money(mp)}/sq ft</b></div>`:""}${rk?`<div><span>Neighbor rank</span><b>Top ${Math.max(rk.top,5)}%</b></div>`:""}</div>${rk?`<p class="rp-v">${rk.line}</p>`:""}
-  <table><thead><tr><th>Address</th><th class="n">Price</th><th class="n">Size</th><th class="n">$/sq ft</th><th class="n">When</th></tr></thead><tbody>${c.comps.map(x=>`<tr><td>${esc(x.addr)}<small>${esc(x.city)}${x.dist!=null?" · "+x.dist+" mi":""}${x.beds?" · "+x.beds+" bd "+x.baths+" ba":""}${x.year?" · "+x.year:""}</small></td><td class="n">${money(x.price)}</td><td class="n">${x.sqft?x.sqft.toLocaleString():"—"}</td><td class="n">${x.ppsf?money(x.ppsf):"—"}</td><td class="n">${x.date?new Date(x.date+"T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"}):"—"}</td></tr>`).join("")}</tbody></table>
-  <p class="note">${c.kind==="listings"?"Recent sale listings of similar homes, as last seen on the market; the sold price can differ.":"The last recorded sale on each nearby parcel, from the assessor's file."} ${esc(c.source)}.</p>`}
- catch(e){$("#comps").innerHTML=`<p class="note">Nearby sales did not load.</p>`}
+ ${sec("What the numbers lean toward",RPT.verdict(H,L,comps,M))}${sec("Your market right now",RPT.cycle(M))}
+ ${sec("The record",`<div class="facts">${fact("Assessed"+(F.fy?" · "+(H.state==="MA"?"FY":"")+F.fy:""),F.assessed?money(F.assessed):"")}${fact("Living area",F.sqft?F.sqft.toLocaleString()+" sq ft":"")}${fact("Lot",F.lot?(F.lot<5?F.lot.toFixed(2)+" acres":F.lot.toLocaleString()+" sq ft"):"")}${fact("Beds · baths",H.rec.beds?H.rec.beds+" · "+H.rec.baths:"")}${fact("Rooms",F.rooms||"")}${fact("Units",H.rec.units>1?H.rec.units:"")}${fact("Property tax",money(F.taxYear)+" /yr")}${fact("Last sale",d?money(F.lastSale.price)+" · "+d.toLocaleDateString("en-US",{month:"short",year:"numeric"}):"")}${fact("Zoning",esc(F.zoning))}${fact("Stories",F.stories||"")}</div>`)}
+ ${sec("Nearby sales",compsHtml)}
+ ${sec("Should you take this offer?",RPT.offer(H,comps,o))}${sec("If you listed it",RPT.priceIt(H,comps))}${sec("Best time to list",RPT.bestMonth(H))}
+ ${sec("Projects: what they add, what they cost, and the tax bill",`<table><thead><tr><th>Project</th><th class="n">Cost</th><th class="n">Adds at sale</th><th class="n">Tax / yr</th></tr></thead><tbody>${list.map(p=>`<tr><td>${esc(p.m)}<small>${esc(p.w)}</small></td><td class="n">${money(p.c)}</td><td class="n">${p.a>0?"+"+money(p.a):"—"}</td><td class="n">${p.a>0?"+"+money(p.a*rate):"—"}</td></tr>`).join("")}<tr><td><b>${picks.length?"Your plan":"Top projects here"}</b></td><td class="n"><b>${money(cost)}</b></td><td class="n"><b>+${money(add)}</b></td><td class="n"><b>+${money(add*rate)}</b></td></tr></tbody></table><p class="note">Costs and resale values are published regional averages, not quotes. Tax per year is the value added × your effective rate (${(rate*100).toFixed(2)}% of value); assessors rarely re-value every project in the same year, so treat it as the ceiling.</p>`)}
+ ${sec("Best use of a budget",RPT.optimizerHtml(P,new Set(picks),o))}
+ ${sec("Refi watch",RPT.refi(H,L,o).html)}${sec("What you could borrow against it",RPT.heloc(H,L).html)}${sec("Paying it off sooner",RPT.payoff(L,o))}
+ ${sec("As a rental",RPT.rentDeep(H,L,RV))}
+ ${sec("Big tickets coming",RPT.bigTickets(H,P,o))}${sec("This season's to-do list",RPT.seasonal(H))}
+ ${sec("Insurance",RPT.insurance(H))}${sec("Flood zone",RPT.flood(R&&R.flood))}${sec("Next year's tax bill",RPT.taxForecast(H))}
+ ${sec("Selling and renting",`<table><tbody><tr><td>Sale price (our estimate)</td><td class="n">${money(base)}</td></tr><tr><td>Agent fees (${H.sell.pct}%)</td><td class="n">−${money(sell.agent)}</td></tr><tr><td>State transfer tax</td><td class="n">−${money(sell.tax)}</td></tr><tr><td>Attorney and paperwork</td><td class="n">−${money(sell.legal)}</td></tr><tr><td><b>Before paying off any mortgage</b></td><td class="n"><b>${money(sell.net)}</b></td></tr></tbody></table><table style="margin-top:10px"><tbody><tr><td>${esc(rent.label)} (typical)</td><td class="n">${money(rent.rent)}/mo</td></tr><tr><td>Vacancy, tax, insurance, upkeep, reserves</td><td class="n">−${money(rent.empty+rent.tax+rent.ins+rent.up+rent.res)}/mo</td></tr><tr><td><b>Kept each month, before any mortgage</b></td><td class="n"><b>${money(rentKeep)}/mo</b></td></tr></tbody></table><p class="note">${esc(rent.fine)} Selling fees are typical for ${esc(H.stateName||"your state")}, not quotes.</p>`)}
+ <div class="foot">HomeLowdown · homelowdown.com · Every figure is an estimate from public records and published averages, not an appraisal, a listing, financial advice or an offer. Source: ${esc(H.source)}.</div>`;
+ document.querySelectorAll(".rp-how").forEach(d=>d.open=true);
 })();
 </script>
 </body>
