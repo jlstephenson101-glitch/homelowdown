@@ -91,7 +91,7 @@ export function estimate(a) {
   return {
     id: a.__id || a.LOC_ID, addr: pretty(String(a.SITE_ADDR||"").replace(/\s+/g," ")), full: `${pretty(String(a.SITE_ADDR||"").replace(/\s+/g," "))}, ${city}, MA${zip ? " " + zip : ""}`, city, zip,
     state: "MA", stateName: "Massachusetts", base, range, since, basis, multi, condo, grade: "record",
-    rec: { style: a.STYLE || "", type: useDesc, year: +a.YEAR_BUILT || 0, units },
+    rec: { style: a.STYLE || "", type: useDesc, year: +a.YEAR_BUILT || 0, units, use },
     facts: { assessed, fy, sqft: +a.BLD_AREA || +a.RES_AREA || 0, lot: +a.LOT_SIZE || 0, lotUnits: a.LOT_UNITS || "", rooms: +a.NUM_ROOMS || 0, stories: a.STORIES || "", zoning: a.ZONING || "", taxRate: rate, taxYear: Math.round(assessed * (rate ?? STATE_AVG_RATE) / 1000), lastSale: armsLength ? { price: salePrice, date: saleDate.toISOString().slice(0, 10) } : null },
     loan, sell, rent: rentObj, today: TODAY,
     source: "MassGIS Standardized Assessors' Parcels (public record)"

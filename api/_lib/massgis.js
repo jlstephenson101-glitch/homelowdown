@@ -2,13 +2,13 @@
 // https://www.mass.gov/info-details/massgis-data-property-tax-parcels (feature layer URL current as of 4/2/2026)
 import { isTown, townName, TOWNS } from "./taxrates.js";
 
-const LAYER = "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0/query";
+export const LAYER = "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0/query";
 const FIELDS = "LOC_ID,PROP_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,TOTAL_VAL,BLDG_VAL,LAND_VAL,FY,LOT_SIZE,LOT_UNITS,LS_DATE,LS_PRICE,USE_CODE,USE_DESC,YEAR_BUILT,BLD_AREA,RES_AREA,UNITS,STYLE,STORIES,NUM_ROOMS,ZONING";
 
 const q = s => "'" + String(s).replace(/'/g, "''") + "'";
 
 // a fetch that gives up, so a slow answer never hangs the app
-async function getJson(url, ms = 8000) {
+export async function getJson(url, ms = 8000) {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { headers: { accept: "application/json" }, signal: ctl.signal });
