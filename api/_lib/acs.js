@@ -4,7 +4,7 @@
 import { getJson } from "./geo.js";
 import * as store from "./store.js";
 
-export const CENSUS_KEY = String(process.env.CENSUS_API_KEY || "").trim();
+export const CENSUS_KEY = String(process.env.CENSUS_API_KEY || "").replace(/[^0-9a-fA-F]/g, "");  // a 40-hex key; stray quotes or spaces from a paste are dropped
 const KEY = CENSUS_KEY ? `&key=${encodeURIComponent(CENSUS_KEY)}` : "";
 const YEAR = 2023;  // latest 5-year release; its values centre on mid-2021
 // how far typical US prices have moved from the survey's midpoint to today (FHFA-style, rounded)
