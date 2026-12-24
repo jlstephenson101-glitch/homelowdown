@@ -6,6 +6,8 @@ const LAYER = "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/service
 const FIELDS = "LOC_ID,PROP_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,TOTAL_VAL,BLDG_VAL,LAND_VAL,FY,LOT_SIZE,LOT_UNITS,LS_DATE,LS_PRICE,USE_CODE,USE_DESC,YEAR_BUILT,BLD_AREA,RES_AREA,UNITS,STYLE,STORIES,NUM_ROOMS,ZONING";
 
 const q = s => "'" + String(s).replace(/'/g, "''") + "'";
+const RES_CODES = ["101","102","103","104","105","109","111","112","113","114","1010","1020","1040","1050","1090","013","031","0130","0310"];
+const townUC = tid => `TOWNID_UC IN (${RES_CODES.map(c => q(`${tid}_${c}`)).join(",")})`;
 
 // a fetch that gives up, so a slow answer from the state never hangs the app
 async function query(where, { n = 2000, fields = FIELDS, ms = 9000 } = {}) {
@@ -23,7 +25,7 @@ async function query(where, { n = 2000, fields = FIELDS, ms = 9000 } = {}) {
 export const makeId = a => `${a.TOWN_ID}-${a.LOC_ID}`;
 const byIdRef = { fn: async id => {
   const m = String(id).match(/^(\d{1,3})-(.+)$/);
-  const where = m ? `TOWN_ID=${+m[1]} AND LOC_ID=${q(m[2])}` : `LOC_ID=${q(id)}`;
+  const where = m ? `${townUC(+m[1])} AND LOC_ID=${q(m[2])}` : `LOC_ID=${q(id)}`;
   const rows = await query(where, { n: 1 });
   return rows[0] || null; } };
 export const byId = id => byIdRef.fn(id);
@@ -59,30 +61,27 @@ export const prettyCity = a => pretty(a.CITY);
 // addresses that match what was typed: residential parcels only, a few at a time
 const suggestRef = { fn: suggestLive };
 export const suggest = input => suggestRef.fn(input);
+// The layer's only useful index is TOWNID_UC (town code + use code), so every lookup goes through it.
 async function suggestLive(input) {
   const { num, street, city } = parse(input);
   if (!num && !street) return [];
   const tid = city ? townId(city) : null;
-  // plain equality only: LIKE on this layer is slow enough to time out
-  const numW = num ? `ADDR_NUM=${q(num)}` : null;
-  const w = [];
-  if (tid) w.push(`TOWN_ID=${tid}`);
-  if (numW) w.push(numW);
-  if (!w.length) return [];
-  // without a town the state has to scan every parcel with that number: allowed, but it gets less time
-  const rows = await query(w.join(" AND "), { fields: "LOC_ID,TOWN_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,USE_CODE,USE_DESC,UNITS", ms: tid ? 9000 : 7000 });
+  if (!tid) return { needTown: true };
+  const w = [townUC(tid)];
+  if (num) w.push(`ADDR_NUM=${q(num)}`);
+  const rows = await query(w.join(" AND "), { fields: "LOC_ID,TOWN_ID,SITE_ADDR,ADDR_NUM,FULL_STR,CITY,ZIP,USE_CODE,USE_DESC,UNITS", n: num ? 2000 : 400 });
   const sq = s => String(s || "").toUpperCase().replace(/\s+/g, " ").trim();
   const st = sq(street), first = st.split(" ")[0];
-  let hits = rows.filter(a => /^1/.test(String(a.USE_CODE || "")) || /^0?1/.test(String(a.USE_CODE || "")) );
+  let hits = rows;
   if (st) {
     let m = hits.filter(a => sq(a.FULL_STR).startsWith(st));
     if (!m.length && first.length >= 2) m = hits.filter(a => sq(a.FULL_STR).startsWith(first));
     if (!m.length && first.length >= 3) m = hits.filter(a => sq(a.FULL_STR).includes(first));
     hits = m;
   }
-  hits.sort((x, y) => sq(x.CITY).localeCompare(sq(y.CITY)) || sq(x.FULL_STR).localeCompare(sq(y.FULL_STR)) || sq(x.ADDR_NUM).localeCompare(sq(y.ADDR_NUM), undefined, { numeric: true }));
+  hits.sort((x, y) => sq(x.FULL_STR).localeCompare(sq(y.FULL_STR)) || sq(x.ADDR_NUM).localeCompare(sq(y.ADDR_NUM), undefined, { numeric: true }) || sq(x.SITE_ADDR).localeCompare(sq(y.SITE_ADDR)));
   const seen = new Set();
-  return hits.filter(a => a.LOC_ID && !seen.has(a.LOC_ID) && seen.add(a.LOC_ID)).slice(0, 8).map(a => ({
+  return hits.filter(a => a.LOC_ID && !seen.has(a.LOC_ID + "|" + a.SITE_ADDR) && seen.add(a.LOC_ID + "|" + a.SITE_ADDR)).slice(0, 8).map(a => ({
     id: makeId(a), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP || "", use: a.USE_DESC || "", units: a.UNITS || 0
   }));
 }
@@ -96,6 +95,6 @@ const MOCK=[{LOC_ID:"M_1",TOWN_ID:176,PROP_ID:"1",SITE_ADDR:"77 DEXTER ST",ADDR_
 {LOC_ID:"M_4",TOWN_ID:274,PROP_ID:"4",SITE_ADDR:"5 MAIN ST",ADDR_NUM:"5",FULL_STR:"MAIN ST",CITY:"SOMERVILLE",ZIP:"02145",TOTAL_VAL:980000,FY:2026,LOT_SIZE:3000,LOT_UNITS:"SF",LS_DATE:"",LS_PRICE:0,USE_CODE:"104",USE_DESC:"TWO FAMILY",YEAR_BUILT:1890,BLD_AREA:2600,UNITS:2,STYLE:"VICTORIAN",STORIES:"2.5",NUM_ROOMS:11}];
 if (process.env.HL_MOCK) {
   const mb = async id => MOCK.find(a => makeId(a) === id || a.LOC_ID === id) || null;
-  const ms = async input => { const { num, street, city } = parse(input); return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: makeId(a), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
+  const ms = async input => { const { num, street, city } = parse(input); if (!city) return { needTown: true }; return MOCK.filter(a => (!num || a.ADDR_NUM === num) && a.FULL_STR.startsWith(street.split(" ")[0]) && (!city || a.CITY === city)).map(a => ({ id: makeId(a), addr: prettyAddr(a), city: prettyCity(a), zip: a.ZIP, use: a.USE_DESC, units: a.UNITS })); };
   byIdRef.fn = mb; suggestRef.fn = ms;
 }

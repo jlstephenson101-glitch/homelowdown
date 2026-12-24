@@ -221,6 +221,7 @@ async function suggest(force){const inp=$("#adr");if(!inp)return;const q=inp.val
  try{const r=await fetch(`/api/suggest?q=${encodeURIComponent(q)}`,{signal:sugCtl.signal}),j=await r.json();
   if(inp.value.trim()!==q)return;lastHits=j.hits||[];
   if(lastHits.length)showSug(lastHits.map(sugRow).join(""));
+  else if(j.needTown)showSug(q.length>=6?`<p>Add the town so we can find it — like <b>${esc(q)} Medford</b>.</p>`:"");
   else if(j.error)showSug(`<p>${esc(j.error)}</p>`);
   else if(force||q.length>=8)showSug(`<p>No home found for that yet. Try the street number, street and town, like <b>77 Dexter St Medford</b>. Massachusetts only for now.</p>`);
   else showSug("")}
