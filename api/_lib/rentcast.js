@@ -21,28 +21,34 @@ async function call(path, params, budget) {
   return j;
 }
 
-// the per-device allowance: two homes free, then the report. A signed cookie remembers which homes this
-// device has opened, so re-opening one of them is always free and the count can't be edited.
+// the per-device allowance: one home free, then the report. A signed cookie remembers which homes this device
+// has opened free, which it has paid for, and how many paid lookups it still has; re-opening a known home is always free.
 import { createHmac, createHash } from "node:crypto";
 const SECRET = process.env.HL_SECRET || "homelowdown-dev";
 export const FREE_HOMES = +process.env.FREE_HOMES || 1;
+export const REPORT_CREDITS = +process.env.REPORT_CREDITS || 2;   // extra lookups that come with a paid report
 const sign = s => createHmac("sha256", SECRET).update(s).digest("base64url").slice(0, 16);
-const tag = id => createHash("sha1").update(String(id).toUpperCase()).digest("base64url").slice(0, 8);
+export const tag = id => createHash("sha1").update(String(id).toUpperCase()).digest("base64url").slice(0, 8);
+const split = s => s ? s.split("~") : [];
 export function readBudget(req) {
-  const m = String(req.headers?.cookie || "").match(/hl_h=([\w~-]*)\.([\w-]+)/);
-  let homes = [];
-  if (m && sign(m[1]) === m[2]) homes = m[1] ? m[1].split("~") : [];
-  return { homes, left: Math.max(0, FREE_HOMES - homes.length), paid: /hl_paid=1/.test(String(req.headers?.cookie || "")) };
+  const m = String(req.headers?.cookie || "").match(/hl_h=([\w~-]*)\.([\w~-]*)\.(\d*)\.([\w-]+)/);
+  let free = [], paid = [], credits = 0;
+  if (m && sign(`${m[1]}.${m[2]}.${m[3]}`) === m[4]) { free = split(m[1]); paid = split(m[2]); credits = +m[3] || 0; }
+  return { free, paid, credits, left: Math.max(0, FREE_HOMES - free.length) };
 }
-// may this device open this home? (free if already opened, or still within the free allowance, or paid)
+export const knows = (b, id) => b.free.includes(tag(id)) || b.paid.includes(tag(id));
+// may this device open this home? free if already opened, within the free allowance, or against a paid credit
 export function allow(b, id) {
   const t = tag(id);
-  if (b.paid || b.homes.includes(t)) return true;
-  if (b.homes.length >= FREE_HOMES) return false;
-  b.homes.push(t); b.left = Math.max(0, FREE_HOMES - b.homes.length); return true;
+  if (b.free.includes(t) || b.paid.includes(t)) return true;
+  if (b.free.length < FREE_HOMES) { b.free.push(t); b.left = Math.max(0, FREE_HOMES - b.free.length); return true; }
+  if (b.credits > 0) { b.credits--; b.paid.push(t); return true; }
+  return false;
 }
+// a paid report: this home is theirs for good, plus credits for more homes
+export function grant(b, id) { const t = tag(id); if (!b.paid.includes(t)) b.paid.push(t); b.credits += REPORT_CREDITS; }
 export function writeBudget(res, b) {
-  const v = b.homes.join("~");
+  const v = `${b.free.join("~")}.${b.paid.join("~")}.${b.credits}`;
   res.setHeader("Set-Cookie", `hl_h=${v}.${sign(v)}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly${process.env.VERCEL ? "; Secure" : ""}`);
 }
 
