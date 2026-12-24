@@ -5,8 +5,9 @@ import { createHmac } from "node:crypto";
 import * as store from "./store.js";
 
 const URL_ = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
-const PUB = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
 const SECRET = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_KEY || "";
+// the server may use the secret key everywhere; a publishable key is only needed in a browser
+const PUB = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || SECRET;
 export const enabled = !!(URL_ && PUB);
 const HL = process.env.HL_SECRET || "homelowdown-dev";
 const sign = s => createHmac("sha256", HL).update(s).digest("base64url").slice(0, 20);
