@@ -29,6 +29,12 @@ export async function suggest(input) {
     if (!st && !ma.city && !/\b\d{5}\b/.test(raw)) return { hits: [], needTown: true };
     // second opinion, then an area-only answer rather than nothing
     let alt = []; try { alt = await geocodeOSM(line); } catch {}
+    if (!alt.length) {
+      // last resort: place the town itself, and answer for the area around it
+      const w = raw.split(" ");
+      for (const n of [3, 2]) { if (w.length <= n) continue; try { alt = (await geocodeOSM(w.slice(-n).join(" "))).filter(r => !r.street).map(r => ({ ...r, exact: false })); } catch {} if (alt.length) break; }
+      alt = alt.slice(0, 1);
+    }
     for (const r of alt) {
       const line1 = r.exact ? pretty(`${r.num} ${r.street}`) : pretty(typedLine1(ma, { state: r.state, city: r.city }));
       const k = line1 + "|" + r.zip; if (seen.has(k)) continue; seen.add(k);
