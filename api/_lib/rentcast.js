@@ -62,7 +62,7 @@ export async function lookup(address, budget) {
   if (!rec || !rec.formattedAddress) return null;
   let avm = null;
   try {
-    const p = { address: rec.formattedAddress };
+    const p = { address: rec.formattedAddress, compCount: 15 };
     if (rec.propertyType) p.propertyType = rec.propertyType;
     if (rec.bedrooms) p.bedrooms = rec.bedrooms;
     if (rec.bathrooms) p.bathrooms = rec.bathrooms;

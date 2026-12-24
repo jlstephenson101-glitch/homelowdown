@@ -12,9 +12,9 @@ const ymd = s => { const m = String(s || "").match(/^(\d{4})-?(\d{2})-?(\d{2})/)
 
 // Massachusetts: residential parcels within ~half a mile that sold in the last 30 months at a believable price
 async function compsMA(locId, lon, lat, subjectUse) {
-  const ck = `comps:ma:${locId}`;
+  const ck = `comps:ma2:${locId}`;
   const hit = await store.get(ck); if (hit) return hit;
-  const p = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", outSR: "4326", spatialRel: "esriSpatialRelIntersects", distance: "700", units: "esriSRUnit_Meter",
+  const p = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", inSR: "4326", outSR: "4326", spatialRel: "esriSpatialRelIntersects", distance: "1200", units: "esriSRUnit_Meter",
     outFields: "LOC_ID,SITE_ADDR,CITY,ZIP,LS_DATE,LS_PRICE,TOTAL_VAL,BLD_AREA,RES_AREA,YEAR_BUILT,STYLE,USE_CODE,USE_DESC,UNITS,LOT_SIZE", returnGeometry: "false", returnCentroid: "true", resultRecordCount: "2000", f: "json" });
   const j = await getJson(`${LAYER}?${p}`, 9000);
   if (j.error) throw new Error(j.error.message || "MassGIS");
@@ -35,7 +35,7 @@ async function compsMA(locId, lon, lat, subjectUse) {
       dist: c ? miles(km({ lon, lat }, { lon: c.x, lat: c.y })) : null });
   }
   out.sort((x, y) => (x.dist ?? 9) - (y.dist ?? 9) || (x.date < y.date ? 1 : -1));
-  const res = { comps: out.slice(0, 8), kind: "sales", source: "Massachusetts assessor records (last sale on each parcel)" };
+  const res = { comps: out.slice(0, 15), kind: "sales", source: "Massachusetts assessor records (last sale on each parcel)" };
   await store.set(ck, res, 7 * 86400);
   return res;
 }
@@ -46,7 +46,7 @@ async function compsRC(address, subject) {
   const list = d?.avm?.comparables || [];
   const comps = list.map(c => ({ addr: c.addressLine1 || (c.formattedAddress || "").split(",")[0], city: c.city || "", zip: c.zipCode || "", price: +c.price || 0, date: ymd(c.removedDate || c.lastSeenDate || c.listedDate), sqft: +c.squareFootage || 0,
     ppsf: c.squareFootage ? Math.round(c.price / c.squareFootage) : 0, beds: +c.bedrooms || 0, baths: +c.bathrooms || 0, year: +c.yearBuilt || 0, style: "", units: 0, lot: +c.lotSize || 0, dist: c.distance != null ? Math.round(c.distance * 100) / 100 : null, kind: c.listingType || "" }))
-    .filter(c => c.price > 0).sort((x, y) => (x.dist ?? 9) - (y.dist ?? 9)).slice(0, 8);
+    .filter(c => c.price > 0).sort((x, y) => (x.dist ?? 9) - (y.dist ?? 9)).slice(0, 15);
   return { comps, kind: "listings", source: "recent sale listings of similar homes nearby (RentCast)" };
 }
 

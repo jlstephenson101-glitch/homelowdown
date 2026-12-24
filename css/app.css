@@ -383,3 +383,9 @@ button.bk{flex:none;display:inline-flex;align-items:center;min-height:36px;margi
 .rp-th,.rp-tr{display:grid;grid-template-columns:1fr 90px 80px;gap:8px;padding:8px 10px;font-size:13.5px}
 .rp-th{font:500 10.5px/1.2 var(--nf);letter-spacing:.05em;text-transform:uppercase;color:var(--mu);border-bottom:1px solid var(--line)}
 .rp-tr+.rp-tr{border-top:1px solid var(--line)}.rp-tr span:nth-child(n+2),.rp-th span:nth-child(n+2){text-align:right}
+
+.rp-v{margin:6px 0 10px;font-size:14px;line-height:1.45}
+.rp-ul{margin:0;padding-left:18px;font-size:14px;line-height:1.5}.rp-ul li{margin:4px 0}
+.rp-t2 .rp-th,.rp-t2 .rp-tr{grid-template-columns:1fr auto}
+.rp-t3 .rp-th,.rp-t3 .rp-tr{grid-template-columns:1.3fr 1fr .8fr}
+.rp-comps .chips,.sheet .rp-h+.chips{margin-bottom:8px}
