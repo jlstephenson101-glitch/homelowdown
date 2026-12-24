@@ -50,10 +50,17 @@ async function compsRC(address, subject) {
   return { comps, kind: "listings", source: "recent sale listings of similar homes nearby (RentCast)" };
 }
 
-export async function compsFor(id, home) {
+export let compsFor = async function (id, home) {
   const rc = parseRcId(id);
   if (rc) return rc.areaOnly ? { comps: [], kind: "none", source: "" } : compsRC(rc.address, home);
   const m = String(id).match(/^([\w]+)~(-?\d+(?:\.\d+)?)~(-?\d+(?:\.\d+)?)$/);
   if (!m) return { comps: [], kind: "none", source: "" };
   return compsMA(m[1], +m[2], +m[3], home?.useCode || "");
+}
+
+// local testing: canned sales
+if (process.env.HL_MOCK) {
+  const canned = [{addr:"81 Dexter St",city:"Medford",zip:"02155",price:905000,date:"2026-09-12",sqft:1950,ppsf:464,beds:0,baths:0,year:1950,style:"Cape",units:0,lot:0.13,dist:0.03},{addr:"14 Hadley Pl",city:"Medford",zip:"02155",price:780000,date:"2026-05-30",sqft:1640,ppsf:476,beds:0,baths:0,year:1925,style:"Colonial",units:0,lot:0.1,dist:0.12},{addr:"120 Boston Ave",city:"Medford",zip:"02155",price:1150000,date:"2025-11-02",sqft:2600,ppsf:442,beds:0,baths:0,year:1900,style:"Victorian",units:0,lot:0.15,dist:0.3}];
+  const real = compsFor;
+  compsFor = async () => ({ comps: canned, kind: "sales", source: "canned test data" });
 }
