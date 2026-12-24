@@ -3,7 +3,7 @@
 //   2. a free state record where we have one (Massachusetts today; more states as they are added)
 //   3. otherwise RentCast's nationwide record, cached for good and behind spending caps
 //   4. otherwise the neighbourhood's Census medians — a first estimate, never a blank screen
-import { geocode, splitMatched, typedState, makeRcId, parseRcId, STATES } from "./geo.js";
+import { geocode, geocodeOSM, splitMatched, typedState, makeRcId, parseRcId, STATES } from "./geo.js";
 import { parse as parseMA, hitsAt as maHitsAt, byId as maById, suggest as maSuggest } from "./massgis.js";
 import { estimate as estimateMA, estimateRentcast, estimateArea } from "./estimate.js";
 import * as rentcast from "./rentcast.js";
@@ -24,8 +24,19 @@ export async function suggest(input) {
   // Massachusetts by town name even without a state, otherwise the line as typed
   const line = st ? raw : ma.city ? `${ma.num} ${ma.street}, ${ma.city} MA` : raw;
   const pts = await geocode(line);
-  if (!pts.length) return { hits: [], needTown: !st && !ma.city && !/\b\d{5}\b/.test(raw) };
   const out = [], seen = new Set();
+  if (!pts.length) {
+    if (!st && !ma.city && !/\b\d{5}\b/.test(raw)) return { hits: [], needTown: true };
+    // second opinion, then an area-only answer rather than nothing
+    let alt = []; try { alt = await geocodeOSM(line); } catch {}
+    for (const r of alt) {
+      const line1 = r.exact ? pretty(`${r.num} ${r.street}`) : pretty(typedLine1(ma, { state: r.state, city: r.city }));
+      const k = line1 + "|" + r.zip; if (seen.has(k)) continue; seen.add(k);
+      out.push({ id: makeRcId(line1, pretty(r.city), r.state, r.zip, r.lon, r.lat, !r.exact), addr: line1, city: pretty(r.city), state: r.state, zip: r.zip, use: "", units: 0, approx: !r.exact });
+      if (out.length >= 3) break;
+    }
+    return { hits: out };
+  }
   for (const pt of pts) {
     const a = splitMatched(pt);
     // the Census file sometimes drops the suffix ("GRAND LAKE" for Grand Lake Dr): keep the one that was typed
@@ -52,7 +63,8 @@ export async function home(id, budget) {
   }
   const meta = { id, ...rc };
   const notes = [];
-  if (rentcast.enabled) {
+  if (rc.areaOnly) notes.push("area only");
+  else if (rentcast.enabled) {
     try {
       const d = await rentcast.lookup(rc.address, budget);
       if (d) { const h = estimateRentcast(d, meta); if (h) return { home: h }; notes.push("rentcast: no value"); } else notes.push("rentcast: no record");

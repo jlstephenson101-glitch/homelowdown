@@ -49,12 +49,28 @@ export function splitMatched(g) {
 // ids for homes outside the free state files: "r~" + the matched address, url-safe base64
 const b64u = s => Buffer.from(s, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64u = s => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
-export const makeRcId = (line1, city, state, zip, lon, lat) => `r~${b64u(`${line1}, ${city}, ${state}, ${zip}|${(+lon).toFixed(5)},${(+lat).toFixed(5)}`)}`;
+// "r~" = try the paid record first; "a~" = we only know the area (no house number matched), so go straight to area medians
+export const makeRcId = (line1, city, state, zip, lon, lat, areaOnly = false) => `${areaOnly ? "a" : "r"}~${b64u(`${line1}, ${city}, ${state}, ${zip}|${(+lon).toFixed(5)},${(+lat).toFixed(5)}`)}`;
 export function parseRcId(id) {
-  const m = String(id).match(/^r~([\w-]+)$/); if (!m) return null;
+  const m = String(id).match(/^([ra])~([\w-]+)$/); if (!m) return null;
+  const areaOnly = m[1] === "a"; m[1] = m[2];
   try {
     const [addr, pt] = unb64u(m[1]).split("|"), [line1, city, state, zip] = addr.split(", ").map(s => s.trim()), [lon, lat] = (pt || "").split(",").map(Number);
     if (!line1 || !state) return null;
-    return { line1, city, state, zip, lon, lat, address: `${line1}, ${city}, ${state}, ${zip}`.replace(/, $/, "") };
+    return { line1, city, state, zip, lon, lat, areaOnly, address: `${line1}, ${city}, ${state}, ${zip}`.replace(/, $/, "") };
   } catch { return null; }
+}
+
+// OpenStreetMap's Nominatim: the second opinion when the Census file has no match (new streets, rural roads).
+// Low volume, cached, identified — per its usage policy.
+export async function geocodeOSM(line) {
+  const p = new URLSearchParams({ q: line + (/\busa?\b|united states/i.test(line) ? "" : ", USA"), format: "jsonv2", addressdetails: "1", countrycodes: "us", limit: "3" });
+  const j = await getJson(`https://nominatim.openstreetmap.org/search?${p}`, 8000, { "user-agent": "HomeLowdown/1.0 (homelowdown.com)" });
+  return (Array.isArray(j) ? j : []).map(r => {
+    const a = r.address || {};
+    const state = STATE_BY_NAME[String(a.state || "").toUpperCase()] || "";
+    const city = a.city || a.town || a.village || a.hamlet || a.municipality || a.county || "";
+    const street = a.road || "";
+    return { lon: +r.lon, lat: +r.lat, num: a.house_number || "", street, city, state, zip: a.postcode || "", exact: !!a.house_number };
+  }).filter(r => r.state);
 }
