@@ -4,7 +4,8 @@
 import { getJson } from "./geo.js";
 import * as store from "./store.js";
 
-const KEY = process.env.CENSUS_API_KEY ? `&key=${process.env.CENSUS_API_KEY}` : "";
+export const CENSUS_KEY = String(process.env.CENSUS_API_KEY || "").trim();
+const KEY = CENSUS_KEY ? `&key=${encodeURIComponent(CENSUS_KEY)}` : "";
 const YEAR = 2023;  // latest 5-year release; its values centre on mid-2021
 // how far typical US prices have moved from the survey's midpoint to today (FHFA-style, rounded)
 export const CARRY = 1.34;
@@ -14,7 +15,9 @@ const num = v => { const n = +v; return isFinite(n) && n > 0 ? n : 0; };
 async function acs(forClause) {
   const ck = `acs:${forClause}`;
   const hit = await store.get(ck); if (hit) return hit;
-  const j = await getJson(`https://api.census.gov/data/${YEAR}/acs/acs5?get=NAME,${V.join(",")}&${forClause}${KEY}`, 8000);
+  let j;
+  try { j = await getJson(`https://api.census.gov/data/${YEAR}/acs/acs5?get=NAME,${V.join(",")}&${forClause}${KEY}`, 8000); }
+  catch (e) { throw new Error(/JSON/.test(String(e.message)) ? (CENSUS_KEY ? "census: key rejected" : "census: no key set") : e.message); }
   const row = j?.[1]; if (!row) return null;
   const out = { name: row[0], value: num(row[1]), rent: num(row[2]), built: num(row[3]), ownerShare: num(row[4]) ? num(row[5]) / num(row[4]) : 0 };
   await store.set(ck, out, 30 * 86400);
