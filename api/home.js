@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   if (!/^[\w~.-]+$/.test(id)) return res.status(400).json({ error: "bad id" });
   const budget = readBudget(req);
-  if (!allow(budget, id)) { res.setHeader("Cache-Control", "private, no-store"); return res.status(402).json({ paywall: true, free: FREE_HOMES, error: `You've used your ${FREE_HOMES} free lowdowns on this device.` }); }
+  if (!allow(budget, id)) { res.setHeader("Cache-Control", "private, no-store"); return res.status(402).json({ paywall: true, free: FREE_HOMES, error: FREE_HOMES === 1 ? "You have used your free lowdown on this device." : `You have used your ${FREE_HOMES} free lowdowns on this device.` }); }
   try {
     const r = await home(id, budget);
     writeBudget(res, budget);
