@@ -33,6 +33,8 @@ export async function areaStats({ lon, lat, zip, stateFips }) {
   if (lon && lat) tries.push(async () => { const t = await tractAt(lon, lat); return t && { ...(await acs(`for=tract:${t.tract}&in=state:${t.state}%20county:${t.county}`)), level: "tract", label: "your census tract" }; });
   if (zip) tries.push(async () => ({ ...(await acs(`for=zip%20code%20tabulation%20area:${zip}`)), level: "zip", label: `ZIP ${zip}` }));
   if (stateFips) tries.push(async () => ({ ...(await acs(`for=state:${stateFips}`)), level: "state", label: "your state" }));
-  for (const t of tries) { try { const r = await t(); if (r && r.value) return r; } catch {} }
+  const errs = [];
+  for (const t of tries) { try { const r = await t(); if (r && r.value) return r; } catch (e) { errs.push(String(e.message || e)); } }
+  if (errs.length) throw new Error(errs.join(" | "));
   return null;
 }

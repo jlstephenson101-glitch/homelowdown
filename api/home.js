@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   try {
     const r = await home(id, budget);
     writeBudget(res, budget);
-    if (r.error) return res.status(r.status || 404).json({ error: r.error });
+    if (r.error) return res.status(r.status || 404).json({ error: r.error, detail: r.detail });
     res.setHeader("Cache-Control", r.home.grade === "area" ? "private, no-store" : "public, s-maxage=86400, stale-while-revalidate=604800");
     return res.status(200).json(r.home);
   } catch (e) {

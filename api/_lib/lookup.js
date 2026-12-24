@@ -48,17 +48,18 @@ export async function home(id, budget) {
     a.__id = id; return { home: estimateMA(a) };
   }
   const meta = { id, ...rc };
-  let note = "";
+  const notes = [];
   if (rentcast.enabled) {
     try {
       const d = await rentcast.lookup(rc.address, budget);
-      if (d) { const h = estimateRentcast(d, meta); if (h) return { home: h }; }
-    } catch (e) { note = e.cap ? "cap" : String(e.message || e); }
-  }
+      if (d) { const h = estimateRentcast(d, meta); if (h) return { home: h }; notes.push("rentcast: no value"); } else notes.push("rentcast: no record");
+    } catch (e) { notes.push(e.cap ? "rentcast: cap" : "rentcast: " + String(e.message || e)); }
+  } else notes.push("rentcast: off");
   // the floor: area medians (tract → ZIP → state), scaled to today
-  const stats = await areaStats({ lon: rc.lon, lat: rc.lat, zip: rc.zip, stateFips: FIPS[rc.state] }).catch(() => null);
-  if (stats) { const h = estimateArea(stats, meta, CARRY); h.note = note; return { home: h }; }
-  return { error: "We could not place that address yet. Check the street number and town and try again.", status: 404 };
+  let stats = null;
+  try { stats = await areaStats({ lon: rc.lon, lat: rc.lat, zip: rc.zip, stateFips: FIPS[rc.state] }); } catch (e) { notes.push("acs: " + String(e.message || e)); }
+  if (stats) { const h = estimateArea(stats, meta, CARRY); h.note = notes.join("; "); return { home: h }; }
+  return { error: "We could not place that address yet. Check the street number and town and try again.", status: 404, detail: notes.join("; ") };
 }
 
 const FIPS = { AL:"01",AK:"02",AZ:"04",AR:"05",CA:"06",CO:"08",CT:"09",DE:"10",DC:"11",FL:"12",GA:"13",HI:"15",ID:"16",IL:"17",IN:"18",IA:"19",KS:"20",KY:"21",LA:"22",ME:"23",MD:"24",MA:"25",MI:"26",MN:"27",MS:"28",MO:"29",MT:"30",NE:"31",NV:"32",NH:"33",NJ:"34",NM:"35",NY:"36",NC:"37",ND:"38",OH:"39",OK:"40",OR:"41",PA:"42",RI:"44",SC:"45",SD:"46",TN:"47",TX:"48",UT:"49",VT:"50",VA:"51",WA:"53",WV:"54",WI:"55",WY:"56" };
