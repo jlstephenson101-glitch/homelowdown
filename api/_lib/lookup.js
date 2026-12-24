@@ -28,6 +28,9 @@ export async function suggest(input) {
   const out = [], seen = new Set();
   for (const pt of pts) {
     const a = splitMatched(pt);
+    // the Census file sometimes drops the suffix ("GRAND LAKE" for Grand Lake Dr): keep the one that was typed
+    const typed = `${ma.num} ${ma.street}`.toUpperCase(), got = `${pt.num} ${pt.street}`.toUpperCase().replace(/\s+/g, " ").trim();
+    if (got && typed.startsWith(got) && typed.length > got.length) a.line1 = pretty(typed);
     if (FREE_STATES.has(a.state)) {
       for (const h of await maHitsAt(pt, ma.num, ma.street)) { const k = h.id.split("~")[0] + "|" + h.addr; if (!seen.has(k)) { seen.add(k); out.push(h); } }
       if (out.length) continue;
