@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "private, no-store");
   if (!/^[\w~.-]+$/.test(id)) return res.status(400).json({ error: "bad id" });
-  const b = readBudget(req);
+  const b = await readBudget(req);
   if (!knows(b, id)) return res.status(402).json({ paywall: true, error: "Unlock this home to see nearby sales." });
   try {
     const r = await compsFor(id, { useCode: use });

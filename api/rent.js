@@ -7,7 +7,7 @@ export default async function handler(req, res) {
   const id = String(req.query?.id || "").slice(0, 200), address = String(req.query?.address || "").slice(0, 160);
   res.setHeader("Content-Type", "application/json; charset=utf-8"); res.setHeader("Cache-Control", "private, no-store");
   if (!/^[\w~.-]+$/.test(id)) return res.status(400).json({ error: "bad id" });
-  const b = readBudget(req);
+  const b = await readBudget(req);
   if (!b.paid.includes(tag(id))) return res.status(402).json({ paywall: true });
   const rc = parseRcId(id); if (rc && rc.areaOnly) return res.status(200).json({});
   const addr = rc ? rc.address : address; if (!addr || !enabled) return res.status(200).json({});

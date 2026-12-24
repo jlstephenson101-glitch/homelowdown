@@ -64,7 +64,7 @@ const stHero=(lead,big,first,lo)=>`<div class="st-hero${first?" first":""}"><spa
 const artOut=h=>{const k=side;side="out";const a=art(h);side=k;return a};
 
 function view(){const n=picks.size,add=sum("a");
- if(page==="start")return `<div class="S"><div class="big an">${BIG}</div><form class="s-adr" autocomplete="off"><input id="adr" type="text" enterkeyhint="go" placeholder="Enter your address" aria-label="Enter your address" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"><button class="s-go" aria-label="Go">→</button><div class="s-sug" hidden></div></form><div class="s-low"><div class="s-opts mix">${DOES.map(([n],i)=>`<button class="s-o" data-act="opt" data-k="${i}"><b>${n}</b><span class="ex" aria-hidden="true"><span class="bar"></span><span class="t"></span><span class="rest"></span></span></button>`).join("")}</div></div><p class="vh" aria-live="polite"></p><p class="s-note">Free for any home in the US · estimates from public records, not an appraisal</p></div>`;
+ if(page==="start")return `<div class="S"><button class="acct" data-act="account" aria-label="Your account">${ME?`<b>${esc(ME.user[0].toUpperCase())}</b>`:"Sign in"}</button><div class="big an">${BIG}</div><form class="s-adr" autocomplete="off"><input id="adr" type="text" enterkeyhint="go" placeholder="Enter your address" aria-label="Enter your address" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"><button class="s-go" aria-label="Go">→</button><div class="s-sug" hidden></div></form><div class="s-low"><div class="s-opts mix">${DOES.map(([n],i)=>`<button class="s-o" data-act="opt" data-k="${i}"><b>${n}</b><span class="ex" aria-hidden="true"><span class="bar"></span><span class="t"></span><span class="rest"></span></span></button>`).join("")}</div></div><p class="vh" aria-live="polite"></p><p class="s-note">Free for any home in the US · estimates from public records, not an appraisal</p></div>`;
  if(page==="load")return `<div class="LD" data-act="${LOADING?"":"skip"}"><button class="bk" data-act="restart">‹ Back</button><div class="big">${BIG}</div><div class="bar${LOADING?" wait":""}"><i></i></div><div class="adr">${esc(LOADING||HM.addr)}</div>${LOADERR?`<div class="err">${esc(LOADERR)}</div>`:""}${LOADWALL?`<div class="wall"><b>You've had your free lowdown on this device.</b><p>Unlock this home for ${price(LOADWALL.price)} — the full report, plus 2 more lookups.</p>${LOADWALL.payments?`<button class="btn" data-act="buy">Unlock for ${price(LOADWALL.price)}</button>`:`<p class="fine">Checkout opens in a few days.</p>`}<button class="btn ghost" data-act="restart">Back to my home</button></div>`:""}</div>`;
  if(page==="list")return `<div class="pg"><div class="pg-top"><span class="tb-l"><button class="bk" data-act="home">‹ Back</button><span class="tb-a">${esc(HM.addr)}</span></span>${LOGO}</div><div class="a-hv"><span>${worth()}</span><b>${money(BASE+add)}</b></div><h1><span>Increase Value with Improvements:</span></h1><p class="sub"><span>Tap any you'd do.</span></p><div class="a-house lk" data-fam="w" style="${INK}">${house()}${seg()}<div class="e-h pl-h"><span>Cost</span><span>Back<br>per $1</span><i></i></div><div class="st-lines st-list plist">${pageRows()}</div><button class="rmore" data-act="all">${more()}</button></div><div class="barx">${planBar()}</div></div>`;
  return `<div class="A"><div class="a-top"><span class="tb-l"><button class="bk" data-act="restart" aria-label="Back to the address page">‹ Back</button><span class="tb-a">${esc(HM.addr)}</span></span>${LOGO}</div>
@@ -130,7 +130,7 @@ function go(p){clearTimeout(tmr);page=p;render(true);setTimeout(sweep,330);if(p=
 
 // ---------- the slips ----------
 let hist=[];
-const OPEN={part:i=>openPart(i),pros:()=>openPros(),list:()=>openList(),project:j=>openProject(j),goal:k=>openGoal(k),plan:()=>openPlan(),soon:k=>openSoon(k),report:()=>openReport()};
+const OPEN={account:()=>openAccount(),part:i=>openPart(i),pros:()=>openPros(),list:()=>openList(),project:j=>openProject(j),goal:k=>openGoal(k),plan:()=>openPlan(),soon:k=>openSoon(k),report:()=>openReport()};
 function goBack(){hist.pop();const h=hist[hist.length-1];if(!h){hist=[];return closeSheet()}OPEN[h.t](h.a);$("#sheet").scrollTop=h.y||0}
 function showSheet(html,me){const sh=$("#sheet"),top=hist[hist.length-1];if(!cur)hist=[];if(!(top&&cur&&top.t===me.t&&top.a===me.a)){if(top&&cur)top.y=sh.scrollTop;hist.push(me)}
  cur=true;sh.innerHTML=html;const bk=sh.querySelector(".st-b");if(bk&&hist.length>1){bk.hidden=false;bk.nextElementSibling.hidden=true}sh.inert=false;sh.scrollTop=0;sh.classList.add("on");$("#scrim").classList.add("on");sh.focus({preventScroll:true})}
@@ -229,7 +229,7 @@ function taxTable(){const F=HM.facts,rate=F.taxRate!=null?F.taxRate/1000:(F.taxY
  return `<div class="rp-tax"><div class="rp-th"><span>Project</span><span>Adds</span><span>Tax / yr</span></div>${list.map(p=>`<div class="rp-tr"><span>${esc(p.m)}</span><span>${p.a>0?"+"+money(p.a):"—"}</span><span>${p.a>0?"+"+money(p.a*rate):"—"}</span></div>`).join("")}</div><p class="fine">Tax per year is the value a project adds × your effective rate (${pc(rate*100)} of value). Assessors don't re-value every project the same year; this is the ceiling, not a bill.</p>`}
 // what the report slip sells, or confirms
 function reportOffer(){const A=HM.access||{};
- if(A.paid)return `<div class="soon ok"><b>This home is unlocked.</b> Come back any time${A.credits?` — and you have ${A.credits} more lookup${A.credits===1?"":"s"} to spend on any address`:""}.</div>`;
+ if(A.paid)return `<div class="soon ok"><b>This home is unlocked.</b> Come back any time${A.credits?` — and you have ${A.credits} more lookup${A.credits===1?"":"s"} to spend on any address`:""}.</div>${A.user?"":`<div class="soon"><b>Keep it on every device.</b> Sign in with your email and this report, your lookups and your saved homes follow you.<button class="btn sm" data-act="account" style="margin-top:8px">Sign in</button></div>`}`;
  if(!A.payments)return `<div class="soon"><b>The full report is almost ready.</b> Recent sales of homes like yours, a tighter value, what every project does to your tax bill, and a printable copy. Launching in the next few days.</div>`;
  return `<div class="soon"><b>Keep this home, plus 2 more lookups — ${price(A.price)}.</b> Look up the house you're eyeing, a family member's, a rental. One-time, no subscription.</div><button class="btn" data-act="buy">Unlock for ${price(A.price)}</button>`}
 // anywhere the real directory will go: the pros near this home, launching soon
@@ -245,7 +245,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");
  if(a==="fw"){fw=k;return openList()}
  if(a==="fb"){fb=fb===k?"":k;return openList()}
  if(a==="fs"){if(fs===k)asc=!asc;else{fs=k;asc=k==="cost"}return openList()}
- if(a==="pick")return openHome(k,b.dataset.label);
+ if(a==="pick"){if(cur)closeSheet();return openHome(k,b.dataset.label)}
  if(a==="tog")return tog(j);
  if(a==="add"){tog(j);return goBack()}
  if(a==="close")return closeSheet();
@@ -270,11 +270,33 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");
  if(a==="rp-extra"){RPT.S.extra=+k;re("rp-payoff",RPT.payoff(L_()));return}
  if(a==="rp-offer"){RPT.S.offer=+k;re("rp-offer",RPT.offer(HM,COMPS&&COMPS.comps));return}
  if(a==="rp-part")return openPart(+k);
+ if(a==="account")return openAccount();
+ if(a==="signout")return signOut();
  if(a==="share"){const u=`${location.origin}/?h=${encodeURIComponent(HM.id)}`;const done=()=>{const b=e.target.closest("button");if(b){b.textContent="Link copied";setTimeout(()=>b.textContent="Copy the link",1800)}};if(navigator.share){navigator.share({title:"The lowdown on "+HM.addr,url:u}).catch(()=>{});return}navigator.clipboard?.writeText(u).then(done,done);return}
  if(a==="print"){window.open(`/report.html?h=${encodeURIComponent(HM.id)}`,"_blank");return}
  if(a==="buy"){const id=WANT||(HM&&HM.id);if(!id)return;location.href=`/api/checkout?id=${encodeURIComponent(id)}&label=${encodeURIComponent(WANTLABEL||(HM?HM.addr+", "+HM.city:""))}`;return}
  if(a==="replay"){from=null;closeSheet();return go("start")}});
 function ask(){if(page!=="start")go("start");const t=$("#adr"),f=$("#v .s-adr");if(f){f.classList.remove("ask");f.offsetWidth;f.classList.add("ask")}t&&t.focus()}
+
+// ---------- accounts: a sign-in link by email; what you own follows you ----------
+let ME=null;
+async function whoami(){try{const j=await (await fetch("/api/auth")).json();ME=j.user?j:null}catch(e){ME=null}}
+function openAccount(){listOpen=false;const top=`<div class="st-top"><span></span><span class="st-r">${LOGO}<button class="st-x" data-act="close" aria-label="Close"></button></span></div>`;
+ if(!ME)return showSheet(`${top}<h2 class="st-h" id="sh-t">Sign in</h2><p class="st-w">No password. We email you a link; tap it and you're in. Your homes, your report and your lookups follow you to any phone or computer.</p><form class="si" data-form="signin"><input id="si-email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required><button class="btn" type="submit">Email me a sign-in link</button></form><p class="fine" id="si-msg"></p>`,{t:"account"});
+ const homes=(ME.homes||[]);
+ showSheet(`${top}<h2 class="st-h" id="sh-t">Your homes</h2><p class="st-w">Signed in as ${esc(ME.user)}${ME.credits?` · ${ME.credits} lookup${ME.credits===1?"":"s"} left`:""}</p>${homes.length?`<div class="rp-list">${homes.map(h=>`<button class="rp-c myh" data-act="pick" data-k="${esc(h.id)}" data-label="${esc(h.label)}"><b>${esc(h.label)}</b><span>›</span></button>`).join("")}</div>`:`<p class="grp">Look up a home and it'll be saved here.</p>`}<button class="btn ghost" data-act="signout">Sign out</button>`,{t:"account"})}
+async function sendLink(email){const m=$("#si-msg"),b=$(".si .btn");if(b){b.disabled=true;b.textContent="Sending…"}
+ try{const r=await fetch("/api/auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"send",email})}),j=await r.json();
+  if(!r.ok||j.error)throw new Error(j.error||"Could not send the link.");
+  if(m)m.innerHTML=`<b>Check your email.</b> We sent a link to ${esc(email)}. Open it on this device to finish signing in.`;if(b)b.textContent="Sent"}
+ catch(e){if(m)m.textContent=e.message;if(b){b.disabled=false;b.textContent="Email me a sign-in link"}}}
+async function finishSignin(){const h=new URLSearchParams(location.hash.slice(1)),tok=h.get("access_token");if(!tok)return false;
+ history.replaceState(null,"",location.pathname+location.search.replace(/[?&]signin=1/,"").replace(/^&/,"?"));
+ try{const r=await fetch("/api/auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"session",token:tok})}),j=await r.json();
+  if(r.ok&&j.user){ME=j;toast(`Signed in as ${j.user}`);return true}toast(j.error||"Sign-in didn't go through.")}catch(e){toast("Sign-in didn't go through.")}return false}
+async function signOut(){await fetch("/api/auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"out"})});ME=null;closeSheet();go("start")}
+function toast(t){let el=$("#toast");if(!el){el=document.createElement("div");el.id="toast";document.body.appendChild(el)}el.textContent=t;el.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove("on"),3200)}
+document.addEventListener("submit",e=>{const f=e.target.closest("[data-form=signin]");if(!f)return;e.preventDefault();const v=$("#si-email").value.trim();if(v)sendLink(v)});
 
 // ---------- the address box: what is typed goes to /api/suggest, which asks the state's parcel records ----------
 let sugTimer=0,sugCtl=null,lastHits=[];
@@ -310,5 +332,5 @@ document.addEventListener("submit",async e=>{e.preventDefault();const inp=$("#ad
 document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(cur)return goBack();if(dot>=0){dot=-1;paintList()}});
 // a home in the address bar (?h=parcel id) opens straight away, so a lowdown can be shared or reopened
 const want_h=new URLSearchParams(location.search).get("h");
-if(want_h){page="load";openHome(want_h,"")}else go("start");
+(async()=>{await finishSignin();await whoami();if(want_h){page="load";openHome(want_h,"")}else go("start")})();
 document.fonts.ready.then(centerMark);
