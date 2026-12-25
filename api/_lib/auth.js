@@ -27,13 +27,14 @@ export async function whoIs(accessToken) {
 }
 
 // our session cookie
+const b64 = s => Buffer.from(s, "utf8").toString("base64url"), unb64 = s => Buffer.from(s, "base64url").toString("utf8");
 export function readUser(req) {
-  const m = String(req.headers?.cookie || "").match(/hl_u=([\w-]+)\.([^.;]+)\.([\w-]+)/);
+  const m = String(req.headers?.cookie || "").match(/hl_u=([\w-]+)\.([\w-]+)\.([\w-]+)/);
   if (!m) return null;
-  const email = decodeURIComponent(m[2]);
-  return sign(`${m[1]}.${email}`) === m[3] ? { uid: m[1], email } : null;
+  let email = ""; try { email = unb64(m[2]); } catch { return null; }
+  return email && sign(`${m[1]}.${email}`) === m[3] ? { uid: m[1], email } : null;
 }
-export function cookieFor(u) { const e = encodeURIComponent(u.email); return `hl_u=${u.uid}.${e}.${sign(`${u.uid}.${u.email}`)}; Path=/; Max-Age=${180 * 86400}; SameSite=Lax; HttpOnly${process.env.VERCEL ? "; Secure" : ""}`; }
+export function cookieFor(u) { return `hl_u=${u.uid}.${b64(u.email)}.${sign(`${u.uid}.${u.email}`)}; Path=/; Max-Age=${180 * 86400}; SameSite=Lax; HttpOnly${process.env.VERCEL ? "; Secure" : ""}`; }
 export const clearCookie = () => `hl_u=; Path=/; Max-Age=0; SameSite=Lax`;
 
 // what a person owns

@@ -29,7 +29,7 @@ export default async function handler(req, res) {
       // fold this device's homes and any purchase made under this email into the account
       const fake = { headers: { cookie: `${req.headers.cookie || ""}; ${cookieFor(u).split(";")[0]}` } };
       const bud = await readBudget(fake);
-      const rec = bud.rec; const claimed = await claimByEmail(u.email, rec); if (claimed) { bud.paid = rec.paid; bud.credits = rec.credits; }
+      const rec = bud.rec || await getRec(u.uid); bud.rec = rec; const claimed = await claimByEmail(u.email, rec); if (claimed) { bud.paid = rec.paid; bud.credits = rec.credits; }
       await saveRec(u.uid, rec);
       const hdr = res.getHeader("Set-Cookie"); await writeBudget(res, bud); res.setHeader("Set-Cookie", [hdr, res.getHeader("Set-Cookie")]);
       return res.status(200).json({ user: u.email, homes: rec.homes || [], credits: rec.credits || 0, paid: (rec.paid || []).length });
